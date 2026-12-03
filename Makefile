@@ -1,0 +1,78 @@
+# ProsperoCast
+#   make          PS5 payload (needs PS5_PAYLOAD_SDK with the OpenSSL port)
+#   make dump     one-shot diagnostic that copies capture modules out of system processes
+#   make shm-dump one-shot read-only snapshot of the capture shared memory
+#   make shm-watch  read-only follower of the capture rings (90 s)
+#   make host     Linux build of the same daemon (needs system OpenSSL)
+#   make host-hevc  Linux daemon that replays an HEVC file (PS5STREAM_HEVC_FILE)
+#   make test     host end-to-end tests (needs python3, ffmpeg, openssl)
+#   make check    strings audit of the payload
+#   make deploy   PS5_HOST=<console address>
+PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
+SDK_CC    := $(PS5_PAYLOAD_SDK)/bin/prospero-clang
+SDK_LIBS  := $(PS5_PAYLOAD_SDK)/target/user/homebrew
+CA_BUNDLE ?= $(SDK_LIBS)/etc/ca-bundle.crt
+
+HOST_CC ?= cc
+CFLAGS  := -O2 -std=gnu11 -Wall -Wextra -Werror
+SOURCES := src/main.c src/log.c src/json.c src/config.c src/net.c src/rtmp.c src/webm.c src/dash.c \
+           src/https.c src/youtube.c src/trust.c src/source_test.c src/stream.c src/probe.c src/http.c src/pad_hotkey.c src/menu.c
+HEADERS := src/app.h src/dash.h src/media.h src/net.h src/rtmp.h src/source.h src/stream.h src/webm.h src/https.h src/youtube.h src/pad_hotkey.h src/menu.h src/hud.h
+PAGES   := build/ui.h build/overlay.h build/qr.h
+ELF     := prospero-cast.elf
+HOST    := build/prospero-cast-host
+HOSTHEVC := build/prospero-cast-host-hevc
+
+DUMP    := ps5-capture-dump.elf
+SHMDUMP := ps5-shm-dump.elf
+SHMWATCH := ps5-shm-watch.elf
+
+.PHONY: all dump shm-dump shm-watch host host-hevc test check deploy clean
+all: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+dump: $(DUMP)
+$(DUMP): tools/capture_dump.c
+	$(SDK_CC) $(CFLAGS) -o $@ tools/capture_dump.c -lkernel
+shm-dump: $(SHMDUMP)
+$(SHMDUMP): tools/shm_dump.c
+	$(SDK_CC) $(CFLAGS) -o $@ tools/shm_dump.c -lkernel
+shm-watch: $(SHMWATCH)
+$(SHMWATCH): tools/shm_watch.c src/shm_ring.h
+	$(SDK_CC) $(CFLAGS) -o $@ tools/shm_watch.c -lkernel -lpthread
+host: $(HOST)
+
+build:
+	mkdir -p build
+build/ui.h: src/ui.html tools/embed.py | build
+	python3 tools/embed.py src/ui.html $@ ui_html
+build/overlay.h: src/overlay.html tools/embed.py | build
+	python3 tools/embed.py src/overlay.html $@ overlay_html
+build/qr.h: src/qr.js tools/embed.py | build
+	python3 tools/embed.py src/qr.js $@ qr_js
+build/ca.h: $(CA_BUNDLE) tools/embed.py | build
+	python3 tools/embed.py $(CA_BUNDLE) $@ ca_bundle
+
+$(ELF): $(SOURCES) src/source_capture.c src/pad_hook.c src/pad_hook.h src/game.c src/game.h src/hud.c src/video_overlay.c src/video_overlay.h src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include -o $@ $(SOURCES) src/source_capture.c src/pad_hook.c src/game.c src/hud.c src/video_overlay.c \
+		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lpthread -ldl \
+		-lSceUserService
+
+$(HOST): $(SOURCES) src/media_file.c $(HEADERS) $(PAGES)
+	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(SOURCES) src/media_file.c -lssl -lcrypto -pthread -ldl
+
+host-hevc: $(HOSTHEVC)
+$(HOSTHEVC): $(SOURCES) src/media_none.c src/source_file.c src/hevc.c src/hevc.h $(HEADERS) $(PAGES)
+	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(filter-out src/source_test.c,$(SOURCES)) \
+		src/media_none.c src/source_file.c src/hevc.c -lssl -lcrypto -pthread -ldl
+
+test: $(HOST) $(HOSTHEVC)
+	python3 -m unittest discover -s tests -v
+check: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+	python3 tools/check_strings.py $(ELF)
+	python3 tools/check_strings.py $(DUMP)
+	python3 tools/check_strings.py $(SHMDUMP)
+	python3 tools/check_strings.py $(SHMWATCH)
+deploy: $(ELF)
+	@test -n "$(PS5_HOST)" || { echo "Set PS5_HOST"; exit 1; }
+	$(PS5_PAYLOAD_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p 9021 $(ELF)
+clean:
+	rm -rf build $(ELF) ps5-youtube-stream.elf $(DUMP) $(SHMDUMP) $(SHMWATCH)

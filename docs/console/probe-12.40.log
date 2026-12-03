@@ -1,0 +1,79 @@
+ps5-youtube-stream 0.1.0 library probe
+firmware 0x12400009
+[/system/common/lib]
+  libSceAjm.native.sprx
+  libSceAjm.sprx
+  libSceAjmi.sprx
+  libSceAudio3d.sprx
+  libSceAudioIn.sprx
+  libSceAudioOut.sprx
+  libSceAudioPropagation.sprx
+  libSceAudiodec.native.sprx
+  libSceAudiodec.sprx
+  libSceAudiodecCpu.sprx
+  libSceAudiodecCpuDdp.sprx
+  libSceAudiodecCpuDtsHdLbr.sprx
+  libSceAudiodecCpuHevag.sprx
+  libSceAudiodecCpuM4aac.sprx
+  libSceAvPlayerStreaming.sprx
+  libSceAvcap2.sprx
+  libSceAvcap2mvr.sprx
+  libSceCustomMusicAudioOut.sprx
+  libSceGameLiveStreaming.sprx
+  libSceMediaAppSharedStorage.sprx
+  libSceRemoteplay.sprx
+  libSceScreenShot.sprx
+  libSceShare.native.sprx
+  libSceShareFactoryUtil.sprx
+  libSceSharePlay.sprx
+  libSceShareUtility.sprx
+  libSceVenc.sprx
+  libSceVideoArbitration.sprx
+  libSceVideoCoreInterface.sprx
+  libSceVideoCoreServerInterface.sprx
+  libSceVideoDecoderArbitration.sprx
+  libSceVideoNativeExtEssential.sprx
+  libSceVideoOut.sprx
+  libSceVideoOutSecondary.sprx
+  libSceVideoRecording.native.sprx
+  libSceVideoRecording.sprx
+  libSceVideoStreamingEngineAudioOnly.sprx
+  libSceVideoStreamingEngine_sys.sprx
+  libSceVideodec.sprx
+  libSceVideodec2.sprx
+[/system/priv/lib]
+  libSceAudioSystem.sprx
+  libSceAudiodecCpuDts.sprx
+  libSceAudiodecCpuDtsHdMa.sprx
+  libSceAudiodecCpuLpcm.sprx
+  libSceAudiodecCpuOpus.sprx
+  libSceAudiodecCpuTrhd.sprx
+  libSceNpRemotePlaySessionSignaling.sprx
+  libSceRemotePlayClientIpc.sprx
+  libSceShareInternal.native.sprx
+[/system_ex/common_ex/lib]
+  Sce.Vsh.Db.Shared.dll.sprx
+  Sce.Vsh.RemotePlayClientIpcWrapper.dll.sprx
+  Sce.Vsh.ShareLibWrapper.dll.sprx
+  Sce.Vsh.ShareNpWrapper.dll.sprx
+  Sce.Vsh.ShareServerPostWrapper.dll.sprx
+  Sce.Vsh.ShareVideoTranscoderWrapper.dll.sprx
+  Sce.Vsh.ShellUI.CaptureContentUtil.dll.sprx
+  Sce.Vsh.ShellUI.CaptureMenu.dll.sprx
+  Sce.Vsh.ShellUI.QuickVideoEdit.dll.sprx
+  Sce.Vsh.ShellUI.ShareVideoTranscoder.dll.sprx
+  Sce.Vsh.VideoPlayer.dll.sprx
+  Sce.Vsh.VideoServiceWrapper.dll.sprx
+  libSceFollyShared.sprx
+  libScePubSubClientShared.sprx
+  libSceVideoStreamingEngine.sprx
+[/system_ex/priv_ex/lib]
+loading libSceVideoOut.sprx
+  sceVideoOutOpen: found
+  sceVideoOutGetBufferInformation: found
+  sceVideoOutGetBufferLabelAddress: found
+loading libSceScreenShot.sprx
+  sceScreenShotCapture: found
+  sceScreenShotSetParam: found
+  sceScreenShotEnable: found
+loading libSceVideoRecording.sprx

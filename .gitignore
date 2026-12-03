@@ -1,0 +1,25 @@
+# build output
+build/
+*.elf
+__pycache__/
+
+# secrets and settings: never commit
+config.json
+youtube_auth.json
+client_secret*.json
+*.part
+.env
+
+# captures and dumps from the console (game picture, sound, system modules)
+dump_work/
+*.rec
+*.sprx
+*.self
+
+# logs, except the examined console output kept in docs/console
+*.log
+!docs/console/*.log
+
+# local tools
+.claude/
+.vscode/

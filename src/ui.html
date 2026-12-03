@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b1e">
+<title>ProsperoCast</title>
+<style>
+:root{--card:rgba(19,25,58,.78);--line:rgba(110,140,255,.16);--field:rgba(9,13,36,.72);--text:#eef1ff;--dim:#98a1cc;--cyan:#00d2ff;--blue:#2f7bff;--violet:#8b3dff;--ok:#3ee08f;--warn:#ffc153;--bad:#ff5c7a;--grad:linear-gradient(100deg,#12b4ff 0%,#4b45f5 52%,#9a1ff0 100%);color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{overflow-x:hidden;background:#070b1e}
+body{margin:0;min-height:100vh;overflow-x:clip;color:var(--text);font:14px/1.45 Inter,Roboto,system-ui,-apple-system,"Segoe UI",sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(55% 55% at 8% 100%,rgba(38,66,220,.45),transparent 70%),radial-gradient(45% 55% at 100% 92%,rgba(122,38,214,.42),transparent 70%),radial-gradient(50% 45% at 62% -5%,rgba(64,58,200,.28),transparent 70%),linear-gradient(160deg,#070b1e,#0d1333)}
+svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:30px 16px 24px;background:rgba(10,13,40,.72);border-right:1px solid rgba(110,140,255,.08)}
+.brand{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:20px;margin-bottom:20px;position:relative}
+.brand::after{content:"";position:absolute;bottom:0;width:90px;height:1px;background:rgba(150,170,255,.18)}
+.waves{width:76px;height:52px;filter:drop-shadow(0 0 10px rgba(105,90,255,.85))}
+.name{font-size:25px;font-weight:800;line-height:1.1;text-align:center;letter-spacing:-.01em}
+.name b{display:block;background:linear-gradient(90deg,#4d7dff,#b25bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;flex-direction:column;gap:8px}
+nav button{display:flex;align-items:center;justify-content:flex-start;gap:16px;min-height:50px;padding:0 16px;text-align:left;background:none;border:1px solid transparent;color:var(--dim)}
+nav button[aria-current=page]{color:#fff;background:linear-gradient(100deg,rgba(24,104,210,.65),rgba(72,50,150,.55));border-color:rgba(80,150,255,.35);box-shadow:0 0 22px rgba(40,110,255,.35)}
+nav .short{display:none}
+.foot{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:22px}
+.lang{display:flex;gap:6px;align-items:center;border-radius:99px;padding:7px 16px;background:rgba(40,46,92,.7)}
+.lang span{color:var(--dim)}.lang span.on{color:#fff;font-weight:700}
+.ps5{text-align:center;color:#cfd5f5;font-size:11px;letter-spacing:.14em}.ps5 svg{display:block;width:104px;height:28px;margin:0 auto 6px}
+#bar{display:flex;justify-content:flex-end;align-items:center;gap:22px;height:30px;margin-bottom:8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#overlayLink{display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;font-size:12px}
+#online{display:flex;align-items:center;gap:8px;color:var(--ok);font-size:13px}
+#online::before{content:"";width:10px;height:10px;border-radius:9px;background:currentColor;box-shadow:0 0 10px currentColor}
+#online.off{color:var(--bad)}#clock{font-size:17px}
+main{width:100%;max-width:1240px;margin:0 auto;padding:12px 28px 18px;min-width:0}
+.dash,.row1,.row2,.row3{display:grid;gap:18px;min-width:0}
+.row1{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.row2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);padding:2px 0}
+.row3{grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.7fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0;box-shadow:0 14px 36px rgba(2,5,24,.45)}
+h1{font-size:clamp(24px,3.1vw,40px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.01em}
+h2{display:flex;align-items:center;gap:12px;font-size:16px;margin:0 0 14px;font-weight:600}
+p{margin:8px 0}
+.hero{position:relative;display:flex;align-items:center;min-height:206px;padding:26px 30px;overflow:hidden;background:radial-gradient(60% 120% at 100% 100%,rgba(155,34,230,.75),transparent 60%),radial-gradient(70% 110% at 74% 80%,rgba(38,52,225,.7),transparent 70%),linear-gradient(110deg,#17226a,#151a55 45%,#221466)}
+.hero .words{position:relative;z-index:1;width:54%}.hero p{color:#b4bdf5;font-size:16px;margin:0}
+.hero>svg{position:absolute;right:-6px;bottom:-4px;width:56%;height:108%}
+.account{display:flex;flex-direction:column;justify-content:center}
+.who{display:flex;align-items:center;gap:16px;padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.who h2{margin:0 0 2px}.who div{min-width:0;overflow-wrap:anywhere}
+.ytbox{display:grid;place-items:center;width:72px;height:72px;flex:none;border-radius:22px;background:rgba(48,48,96,.55)}
+.yt{width:48px;height:34px;flex:none;filter:drop-shadow(0 0 9px rgba(255,20,40,.45))}
+#ytState{color:var(--dim)}#ytState.live{color:var(--ok)}
+input,select,textarea,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+input,select,textarea{font-size:16px;min-width:0}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{width:100%}
+textarea{resize:vertical;min-height:62px;display:block}
+input[type=range]{width:100%;padding:0}
+input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--blue);flex:none}
+button{cursor:pointer;background:rgba(50,58,112,.5);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:42px;touch-action:manipulation}
+button:hover:not(:disabled){border-color:rgba(0,210,255,.55)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.primary{background:var(--grad);border-color:transparent;font-weight:700;color:#fff}
+.pill{border-radius:99px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row>button{flex:1}.row>input{flex:1;width:0!important}.row>.fit{flex:0}
+.plain{min-width:0;padding:4px 0}
+.divided{border-left:1px solid var(--line);padding-left:26px}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.mode{position:relative;flex-direction:column;gap:10px;min-height:150px;padding:22px 12px 16px;border-radius:18px;background:var(--card)}
+.mode:disabled{opacity:.6}.mode[aria-pressed=true]:disabled{opacity:1}
+.mode[aria-pressed=true],.mode[aria-pressed=true]:hover:not(:disabled){border:2px solid var(--cyan);box-shadow:0 0 26px rgba(0,150,255,.45),inset 0 0 22px rgba(40,100,255,.18)}
+.mode .head{display:flex;align-items:center;gap:14px;text-align:left}.mode b{font-size:19px;line-height:1.2}
+.mode small{color:var(--dim);font-size:13px}.mode em{display:block;font-style:normal;font-size:11px;color:var(--warn)}
+.tick{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:99px;border:1.5px solid rgba(160,175,235,.45);display:grid;place-items:center;color:transparent;font-size:14px;font-weight:800}
+.mode[aria-pressed=true] .tick{background:var(--ok);border-color:var(--ok);color:#06281a;box-shadow:0 0 12px rgba(62,224,143,.7)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:12px;margin-bottom:10px}
+.line small{display:block;color:var(--dim);font-size:11px;line-height:1.2}
+.cap{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-variant-numeric:tabular-nums;text-align:center}
+.dot::before{content:"";width:8px;height:8px;flex:none;border-radius:9px;background:#59618c}
+.dot.on::before{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.wait::before{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+ol{list-style:none;margin:0 0 6px;padding:0}
+li{position:relative;display:flex;align-items:center;gap:14px;min-height:36px}
+li::before{content:"";position:relative;z-index:1;width:22px;height:22px;flex:none;border-radius:99px;border:1.5px solid rgba(130,150,235,.55);background:#141a42;display:grid;place-items:center;font-size:12px;font-weight:800}
+li+li::after{content:"";position:absolute;left:10px;top:-7px;height:14px;border-left:2px dashed rgba(130,150,235,.45)}
+li.done::before{content:"✓";color:#5fd8ff;border-color:var(--cyan);box-shadow:0 0 10px rgba(0,210,255,.45)}
+.muted{color:var(--dim);font-size:12px;margin:4px 0}
+.gauge{display:flex;align-items:center;gap:12px;margin-top:8px}.gauge svg{color:#c3cbf8}
+.gauge div{flex:1;min-width:0}.gauge span{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
+.track{height:9px;border-radius:9px;background:rgba(120,135,210,.18);overflow:hidden}
+.track i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#16e0ff,#6a5cff 70%,#a04dff);box-shadow:0 0 10px rgba(60,160,255,.8);transition:width .4s}
+.field{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 10px;align-items:start;margin-bottom:3px}
+.field>label,.field>span{color:#c8cef5;padding-top:9px;font-size:13px}
+.field .count{grid-column:2;text-align:right;color:var(--dim);font-size:11px;padding:0}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{flex:1;position:relative}.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 10px;border:1px solid transparent;border-radius:99px;cursor:pointer;color:var(--dim);background:rgba(48,56,108,.45)}
+.seg input:checked+span{color:#fff;font-weight:600;border-color:rgba(130,140,255,.65);background:rgba(88,82,190,.5);box-shadow:0 0 14px rgba(100,90,255,.35)}
+.seg input:focus-visible+span{outline:2px solid var(--cyan)}
+.foot-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px}
+label.check{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:13px;min-height:38px;cursor:pointer}
+.controls{display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0}
+.big{width:100%;min-height:116px;border-radius:20px;font-size:25px;font-weight:700;gap:16px;border:1px solid rgba(170,150,255,.5)}
+.big svg.i{width:48px;height:48px;stroke-width:1.6}
+#start{background:var(--grad);box-shadow:0 0 34px rgba(80,70,255,.6),inset 0 1px 0 rgba(255,255,255,.25)}
+#stop{background:linear-gradient(100deg,#d4256a,#8b1fd0);box-shadow:0 0 34px rgba(220,40,130,.5)}
+#quit{width:100%;min-height:62px;border-radius:18px;background:var(--card);font-size:15px}
+.status{text-align:center;overflow-wrap:anywhere}.status:empty{display:none}
+#state{font-weight:700;font-size:15px}
+.live{color:var(--ok)}.error{color:var(--bad)}.connecting,.waiting,.paused{color:var(--warn)}
+#why:empty,#ytError:empty{display:none}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;min-width:0}.wide{grid-column:1/-1}
+.settings{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:20px}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.settings .card>label{display:block;margin:12px 0 4px;color:var(--dim);font-size:13px}.settings .card>label.check{display:flex;margin-top:8px}
+.settings select{display:block}
+.qrlink{border-color:var(--cyan);box-shadow:0 0 18px rgba(0,180,255,.35);font-weight:700}
+ol.links{margin:14px 0 10px;font-size:13px}ol.links li{min-height:30px;gap:10px;counter-increment:step;align-items:flex-start;padding:4px 0}
+ol.links li::before{content:counter(step);color:var(--dim);font-weight:600}ol.links li+li::after{display:none}
+#toast{position:fixed;z-index:20;right:20px;bottom:20px;max-width:min(440px,calc(100vw - 24px));padding:12px 16px;border-radius:14px;background:#17204f;border:1px solid var(--ok);box-shadow:0 14px 40px rgba(0,0,0,.55);font-size:13px;overflow-wrap:anywhere;cursor:pointer}
+#toast.bad{border-color:var(--bad);color:#ffc9d2}
+.card>label{display:block;margin:12px 0 4px;color:var(--dim);font-size:13px}
+.note{border-left:3px solid var(--violet);padding:6px 12px;color:var(--dim);font-size:13px}
+a{color:var(--cyan);overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.grid div{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--field)}.grid span{display:block;color:var(--dim);font-size:12px}
+.grid b{font-size:22px;font-variant-numeric:tabular-nums}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:50vh;overflow:auto;font-size:12px;margin:0}
+dialog{width:min(420px,92vw);max-height:92vh;overflow:auto;color:var(--text);background:linear-gradient(165deg,#161d4a,#10143a);border:1px solid rgba(130,150,255,.3);border-radius:22px;padding:22px;text-align:center;box-shadow:0 0 60px rgba(70,70,255,.35)}
+dialog h2{justify-content:center}
+dialog::backdrop{background:rgba(3,5,18,.78);backdrop-filter:blur(5px)}
+#userCode{font:800 clamp(30px,10vw,44px)/1.2 ui-monospace,monospace;letter-spacing:.07em;user-select:all;margin:10px 0 14px}
+#qr{width:min(250px,100%);margin:0 auto;background:#fff;padding:8px;border-radius:14px}#qr svg{display:block;width:100%;height:auto}
+@media(max-width:1150px) and (min-width:901px){
+.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.controls{grid-column:1/-1;flex-direction:row}.controls>*{flex:1}.big,#quit{min-height:72px}.divided{padding-left:16px}
+.modes{gap:10px}.yt{width:40px;height:28px}.mode b{font-size:16px}
+.hero>svg{width:50%;right:-20px;opacity:.85}.hero .words{width:62%}.hero p{font-size:14px}
+}
+@media(max-width:900px){
+.app{display:block}
+aside{position:static;height:auto;flex-direction:row;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));border:0;border-bottom:1px solid var(--line)}
+.brand{flex:1;min-width:0;flex-direction:row;gap:8px;margin:0;padding:0}.brand::after{display:none}
+.waves{width:38px;height:28px;flex:none}.name{font-size:18px;white-space:nowrap}.name b{display:inline}
+#bar{position:absolute;top:max(10px,env(safe-area-inset-top));right:106px;height:44px;margin:0;gap:0}#clock{display:none}
+.foot{margin:0}.ps5{display:none}.lang{width:86px;min-height:44px;padding:0}
+.brand{padding-right:128px}#overlayLink{width:44px;height:44px;justify-content:center;padding:0;margin-right:8px}#overlayLink span{display:none}
+nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px 6px max(6px,env(safe-area-inset-bottom));background:rgba(9,12,36,.97);border-top:1px solid var(--line)}
+nav button{flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:54px;min-width:0;padding:4px;font-size:11px;text-align:center}
+nav .long{display:none}nav .short{display:inline}
+main{padding:12px 12px calc(88px + env(safe-area-inset-bottom))}
+.dash{display:flex;flex-direction:column;gap:12px}.row1,.row2,.row3{display:contents}
+.hero{order:1;min-height:0;padding:16px}.hero .words{width:66%}.hero p{font-size:12px}.hero h1{font-size:22px;margin-bottom:6px}
+.hero>svg{width:50%;right:-22px;opacity:.9}
+.account{order:2}.ingestion{order:3}.controls{order:4}.telemetry{order:5}.guide{order:6}.info{order:7}
+.ytbox{width:52px;height:52px;border-radius:16px}.ytbox .yt{width:36px;height:26px}.who{padding-bottom:12px;margin-bottom:12px;gap:12px}
+.plain{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}.divided{border-left:1px solid var(--line);padding-left:14px}
+.card{padding:14px}h2{margin-bottom:10px}
+.modes{gap:10px}.mode{min-height:112px;padding:30px 6px 10px;gap:6px}.mode .head{gap:8px}.mode b{font-size:14px}.mode .yt{width:30px;height:22px}.mode small{font-size:11px}.tick{top:7px;right:7px;width:20px;height:20px;font-size:12px}
+.controls{gap:10px}.big{min-height:76px;font-size:22px}.big svg.i{width:36px;height:36px}#quit{min-height:50px}
+.field{grid-template-columns:minmax(0,1fr)}.field>label,.field>span{padding-top:0}.field .count{grid-column:1}
+.seg span,label.check{min-height:48px}button{min-height:48px}.foot-row>button{width:100%}
+.cards,.settings{grid-template-columns:minmax(0,1fr);gap:12px}.col{gap:12px}
+ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:none}
+}
+@media(max-width:360px){#online{font-size:0;gap:0}.brand{padding-right:78px}.brand .waves{display:none}.name{font-size:16px}.line{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.500M5.5 10v10h4.500v-6h4v6h4.500V10" /></symbol>
+<symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20v-8M10 20V8M15 20V4M20 20v-9M3 20h19"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10.300 3h3.400l.5 2.600 1.700 1 2.500-.9 1.700 3-2 1.700v2l2 1.700-1.700 3-2.500-.9-1.700 1-.5 2.600h-3.400l-.5-2.600-1.700-1-2.500.9-1.700-3 2-1.700v-2l-2-1.700 1.700-3 2.5.9 1.700-1z"/></symbol>
+<symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 8V5a1.500 1.500 0 0 0-1.5-1.500h-7A1.500 1.500 0 0 0 4 5v14a1.500 1.500 0 0 0 1.500 1.500h7A1.500 1.500 0 0 0 14 19v-3M9 12h12m-3.500-3.500L21 12l-3.500 3.500"/></symbol>
+<symbol id="i-cast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.200" fill="currentColor"/><path d="M8.2 8.2a5.400 5.400 0 0 0 0 7.600M15.800 8.2a5.400 5.400 0 0 1 0 7.600M5 5a9.900 9.900 0 0 0 0 14M19 5a9.900 9.900 0 0 1 0 14"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="6.500" width="13" height="11" rx="2"/><path d="m16 10.500 5-3v9l-5-3"/></symbol>
+<symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12.500" rx="2"/><path d="M8 20.500h8M12 16.500v4"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.500 8.500M12 4l4.500 4.500M4 15v3.500A1.500 1.500 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V15"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v.1M17.500 17.500H20V20h-2.500zM14 20v.1"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M7 6.300a8 8 0 1 0 10 0"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.500" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 5v14M15.500 5v14" stroke-width="3.500"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z" fill="currentColor"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8.500 8.500 0 0 1 0 11"/></symbol>
+</svg>
+<div class="app">
+<aside>
+  <div class="brand"><svg class="waves" viewBox="0 0 76 52" fill="none" stroke="url(#w)" stroke-width="5.500" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="w" x1="0" y1="0" x2="76" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#2f8bff"/><stop offset=".55" stop-color="#6f63ff"/><stop offset="1" stop-color="#c04dff"/></linearGradient></defs><circle cx="38" cy="26" r="7" fill="url(#w)" stroke="none"/><path d="M25 14q-9 12 0 24M51 14q9 12 0 24M13 5q-17 21 0 42M63 5q17 21 0 42"/></svg><div class="name">Prospero<b>Cast</b></div></div>
+  <nav>
+    <button type="button" data-tab="dashboard"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span class="long">Dashboard</span><span class="short">Dashboard</span></button>
+    <button type="button" data-tab="health"><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg><span class="long">Logs &amp; Health</span><span class="short">Logs</span></button>
+    <button type="button" data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg><span class="long">Settings</span><span class="short">Settings</span></button>
+    <button type="button" id="quitNav" class="quit"><svg class="i" aria-hidden="true"><use href="#i-exit"/></svg><span class="long">Quit ELF</span><span class="short">Quit</span></button>
+  </nav>
+  <div class="foot">
+    <button id="lang" class="lang" type="button" aria-label="RU / EN"><span data-lang="ru">RU</span><span>/</span><span data-lang="en">EN</span></button>
+    <div class="ps5"><svg viewBox="0 0 104 28" fill="none" stroke="#fff" stroke-width="3.200" stroke-linejoin="round" role="img" aria-label="PS5"><path d="M4 26V15h18a6.500 6.500 0 0 0 0-13H4M67 2H45a6 6 0 0 0 0 12h10a6 6 0 0 1 0 12H33M101 2H77v11h17a6.500 6.500 0 0 1 0 13H75"/></svg>FW 12.40</div>
+  </div>
+</aside>
+<main>
+  <div id="bar"><a id="overlayLink" href="/overlay"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg><span>Overlay</span></a><span id="online">Online</span><span id="clock"></span></div>
+
+<div id="tab-dashboard" class="dash">
+  <div class="row1">
+    <section class="card hero">
+      <div class="words"><h1 data-t="hero"></h1><p data-t="heroText"></p></div>
+<svg viewBox="0 0 460 260" preserveAspectRatio="xMaxYMid meet" aria-hidden="true">
+<defs>
+<linearGradient id="pb" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#5566f2"/><stop offset=".45" stop-color="#2b2a9c"/><stop offset="1" stop-color="#0f0b3c"/></linearGradient>
+<linearGradient id="pr" x1="0" y1=".3" x2="1" y2=".7"><stop stop-color="#2fd8ff"/><stop offset=".5" stop-color="#6a6cff"/><stop offset="1" stop-color="#e45bff"/></linearGradient>
+<linearGradient id="pt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6e79f8"/><stop offset="1" stop-color="#282784"/></linearGradient>
+<radialGradient id="ps"><stop stop-color="#3a38b8"/><stop offset=".7" stop-color="#171252"/><stop offset="1" stop-color="#08062a"/></radialGradient>
+<filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9"/></filter>
+<filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.500"/></filter>
+</defs>
+<g fill="none" stroke="url(#pr)" stroke-linecap="round"><path d="M-10 236C90 188 300 262 470 128" stroke-width="12" opacity=".55" filter="url(#blur)"/><path d="M-10 236C90 188 300 262 470 128" stroke-width="1.600"/><path d="M250 -10C330 60 380 40 470 6" stroke-width="9" opacity=".6" filter="url(#blur)"/><path d="M262 -10C340 52 392 34 470 -2" stroke-width="1.200" opacity=".8"/></g>
+<ellipse cx="235" cy="232" rx="170" ry="16" fill="#2b4bff" opacity=".6" filter="url(#blur)"/>
+<g transform="rotate(-9 230 140)">
+<path d="M230 62h-58c-10 0-16-7-34-6-31 2-52 13-62 38-17 38-31 94-25 121 7 28 39 29 55 9l28-35c8-9 19-14 33-14h126c14 0 25 5 33 14l28 35c16 20 48 19 55-9 6-27-8-83-25-121-10-25-31-36-62-38-18-1-24 6-34 6z" fill="#8b3dff" opacity=".75" filter="url(#blur)" transform="translate(6 2)"/>
+<path d="M230 62h-58c-10 0-16-7-34-6-31 2-52 13-62 38-17 38-31 94-25 121 7 28 39 29 55 9l28-35c8-9 19-14 33-14h126c14 0 25 5 33 14l28 35c16 20 48 19 55-9 6-27-8-83-25-121-10-25-31-36-62-38-18-1-24 6-34 6z" fill="#0b0830" transform="translate(5 9)"/>
+<path d="M230 62h-58c-10 0-16-7-34-6-31 2-52 13-62 38-17 38-31 94-25 121 7 28 39 29 55 9l28-35c8-9 19-14 33-14h126c14 0 25 5 33 14l28 35c16 20 48 19 55-9 6-27-8-83-25-121-10-25-31-36-62-38-18-1-24 6-34 6z" fill="url(#pb)" stroke="url(#pr)" stroke-width="2.500"/>
+<path d="M230 62h-58c-10 0-16-7-34-6-31 2-52 13-62 38-17 38-31 94-25 121 7 28 39 29 55 9l28-35c8-9 19-14 33-14h126c14 0 25 5 33 14l28 35c16 20 48 19 55-9 6-27-8-83-25-121-10-25-31-36-62-38-18-1-24 6-34 6z" fill="none" stroke="#bfe6ff" stroke-width="3" opacity=".35" filter="url(#soft)"/>
+<path d="M165 64l-17 74c-3 16 6 27 20 29M295 64l17 74c3 16-6 27-20 29" fill="none" stroke="url(#pr)" stroke-width="2" opacity=".8"/>
+<path d="M172 61h116c7 0 10 5 9 12l-10 55c-2 9-8 13-17 13h-80c-9 0-15-4-17-13l-10-55c-1-7 2-12 9-12z" fill="url(#pt)" stroke="#8f9cff" stroke-opacity=".55"/>
+<path d="M169 73l11 54M291 73l-11 54" stroke="#35e2ff" stroke-width="3.500" stroke-linecap="round" filter="url(#soft)"/>
+<g fill="#151055" stroke="#8c92ff" stroke-width="1.300"><path d="M108 82h14v13l-7 8-7-8zM108 134h14v-13l-7-8-7 8zM89 101h13l8 7-8 7H89zM141 101h-13l-8 7 8 7h13z"/>
+<circle cx="345" cy="83" r="11"/><circle cx="345" cy="133" r="11"/><circle cx="320" cy="108" r="11"/><circle cx="370" cy="108" r="11"/></g>
+<g fill="none" stroke="#bfc4ff" stroke-width="1.600" stroke-linejoin="round"><path d="M345 77l6 10h-12zM315.500 103.500h9v9h-9zM341 129l8 8M349 129l-8 8"/><circle cx="370" cy="108" r="5"/></g>
+<g><circle cx="175" cy="162" r="27" fill="#0a0732"/><circle cx="175" cy="158" r="23" fill="url(#ps)" stroke="url(#pr)" stroke-width="2"/><circle cx="175" cy="156" r="13" fill="none" stroke="#8089ff" stroke-opacity=".6" stroke-width="2"/><circle cx="285" cy="162" r="27" fill="#0a0732"/><circle cx="285" cy="158" r="23" fill="url(#ps)" stroke="url(#pr)" stroke-width="2"/><circle cx="285" cy="156" r="13" fill="none" stroke="#8089ff" stroke-opacity=".6" stroke-width="2"/></g>
+<g fill="#aab4ff"><circle cx="219" cy="150" r="1.500"/><circle cx="226" cy="150" r="1.500"/><circle cx="233" cy="150" r="1.500"/><circle cx="240" cy="150" r="1.500"/><circle cx="222.500" cy="156" r="1.500"/><circle cx="229.500" cy="156" r="1.500"/><circle cx="236.500" cy="156" r="1.500"/><rect x="220" y="170" width="20" height="4" rx="2"/><rect x="150" y="68" width="5" height="12" rx="2.500" transform="rotate(-20 152 74)"/><rect x="305" y="68" width="5" height="12" rx="2.500" transform="rotate(20 308 74)"/></g>
+</g>
+</svg>
+    </section>
+    <section class="card account">
+      <div class="who"><span class="ytbox"><svg class="yt" viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="9" fill="#f40a1e"/><path d="M19 9.5 33 17 19 24.5z" fill="#fff"/></svg></span><div><h2>YouTube Account</h2><div id="ytState">…</div></div></div>
+      <div id="ytError" class="error"></div>
+      <div class="row" style="margin:0">
+        <button id="link" class="pill" type="button"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg>Link / QR Code</button>
+        <button id="unlink" class="pill fit" type="button" data-t="unlink" hidden></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="row2">
+    <section class="plain ingestion">
+      <h2><svg class="i" aria-hidden="true"><use href="#i-cast"/></svg>Ingestion Mode</h2>
+      <div class="modes">
+        <button type="button" class="mode" data-output="dash"><span class="tick">✓</span><span class="head"><svg class="yt" viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="9" fill="#f40a1e"/><path d="M19 9.5 33 17 19 24.5z" fill="#fff"/></svg><b>YouTube<br>DASH</b></span><small>VP9 1080p60 + Opus</small></button>
+        <button type="button" class="mode" data-output="rtmp"><span class="tick">✓</span><span class="head"><svg class="yt" viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="9" fill="#f40a1e"/><path d="M19 9.5 33 17 19 24.5z" fill="#fff"/></svg><b>YouTube<br>RTMPS</b></span><small><span data-t="modeRtmp"></span><em data-t="modeTest"></em></small></button>
+      </div>
+    </section>
+    <section class="plain divided telemetry">
+      <h2><svg class="i" aria-hidden="true"><use href="#i-cam"/></svg>Capture Telemetry</h2>
+      <div class="line"><div>Video Ring<small id="videoState"></small></div><div id="videoCap" class="cap dot">VP9 1080p60</div></div>
+      <div class="line"><div>Audio Ring<small id="audioState"></small></div><div id="audioCap" class="cap dot">Opus 48 kHz</div></div>
+      <div class="line"><div>Uplink</div><div id="uplink" class="cap">0.0 Mbps • 0 Drops</div></div>
+    </section>
+  </div>
+
+  <div class="row3">
+    <section class="card guide">
+      <h2><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Capture Guide &amp; Buffers</h2>
+      <ol>
+        <li id="step1"><span></span></li>
+        <li id="step2"><span data-t="step2"></span></li>
+        <li id="step3"><span data-t="step3"></span></li>
+      </ol>
+      <p class="muted" data-t="guideNote"></p>
+      <div class="gauge"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><div><span><span data-t="videoBuffer"></span><span id="backlogText">0%</span></span><div class="track"><i id="backlog"></i></div></div></div>
+      <div class="gauge"><svg class="i" aria-hidden="true"><use href="#i-sound"/></svg><div><span><span data-t="audioBuffer"></span><span id="audioBacklogText">0%</span></span><div class="track"><i id="audioBacklog"></i></div></div></div>
+    </section>
+    <section class="card info">
+      <h2><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg>Stream Info</h2>
+      <form id="info">
+        <div class="field"><label for="title">Title</label><input id="title" maxlength="100" autocomplete="off"><span id="titleCount" class="count"></span></div>
+        <div class="field"><label for="description">Description</label><textarea id="description" maxlength="900" rows="2"></textarea><span id="descriptionCount" class="count"></span></div>
+        <div class="field"><span>Visibility</span>
+          <div class="seg" role="radiogroup" aria-label="Visibility">
+            <label><input type="radio" name="privacy" value="public"><span>Public</span></label>
+            <label><input type="radio" name="privacy" value="unlisted"><span>Unlisted</span></label>
+            <label><input type="radio" name="privacy" value="private"><span>Private</span></label>
+          </div>
+        </div>
+        <div class="foot-row">
+          <label class="check" data-title="kidsHint"><input id="kids" type="checkbox"><span data-t="kids"></span></label>
+          <button class="pill" type="submit" data-t="save"></button>
+        </div>
+        <p id="infoNote" class="muted" data-t="infoNote" hidden></p>
+      </form>
+    </section>
+    <div class="controls">
+      <div class="status" role="status"><div id="state">…</div><div id="why" class="error"></div><div id="ytBroadcast" hidden><a id="ytStudio" target="_blank" rel="noopener noreferrer" data-t="studio"></a></div></div>
+      <button id="start" class="big" type="button"><svg class="i" aria-hidden="true"><use href="#i-cast"/></svg>Go Live</button>
+      <button id="stop" class="big" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Stop Stream</button>
+      <button id="quit" class="quit" type="button"><svg class="i" aria-hidden="true"><use href="#i-power"/></svg>Quit Payload</button>
+    </div>
+  </div>
+</div>
+
+<div id="tab-health" class="cards" hidden>
+  <section class="card wide">
+    <h2>Health</h2>
+    <div class="grid">
+      <div><span>FPS</span><b id="fps">0</b></div>
+      <div><span data-t="bitrate"></span><b id="mbps">0</b></div>
+      <div><span data-t="dropped"></span><b id="dropped">0</b></div>
+      <div><span data-t="gaps"></span><b id="gaps">0</b></div>
+      <div><span data-t="uploaded"></span><b id="uploaded">0</b></div>
+      <div><span data-t="uptime"></span><b id="uptime">0:00:00</b></div>
+      <div><span data-t="reconnects"></span><b id="reconnects">0</b></div>
+      <div><span data-t="queue"></span><b id="queue">0 / 5</b></div>
+    </div>
+  </section>
+  <section class="card wide"><h2>Logs</h2><pre id="log"></pre></section>
+  <section class="card wide">
+    <h2 data-t="system"></h2>
+    <div class="row"><button id="menuToggle" type="button" data-t="menuToggle"></button><button id="probe" type="button" data-t="probe"></button></div>
+    <pre id="report" hidden></pre>
+  </section>
+</div>
+
+<div id="tab-settings" class="settings" hidden>
+  <div class="col">
+    <section class="card">
+      <h2>OAuth Client &amp; YouTube API</h2>
+      <div id="clientState"></div>
+      <div class="row"><button id="importButton" class="primary" type="button"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><span data-t="importJson"></span></button></div>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+      <div class="row"><button id="linkQr" class="qrlink" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg><span data-t="linkQr"></span></button></div>
+      <p class="muted" data-t="manual"></p>
+      <label for="clientId">Client ID</label>
+      <input id="clientId" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+      <label for="clientSecret">Client Secret</label>
+      <input id="clientSecret" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+      <div class="row"><button id="saveClient" type="button" data-t="saveClient"></button></div>
+      <ol class="links">
+        <li><span><span data-t="help1"></span> <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">YouTube Data API v3</a></span></li>
+        <li><span><span data-t="help2"></span> <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Google Cloud Credentials</a></span></li>
+      </ol>
+      <p class="note" data-t="clientNote"></p>
+    </section>
+    <section class="card">
+      <h2 data-t="pkce"></h2>
+      <p class="muted" data-t="pkceNote"></p>
+      <div class="row"><button id="linkBrowser" type="button" data-t="linkBrowser"></button><button id="cancelRedirect" type="button" data-t="cancel" hidden></button></div>
+      <div id="redirect" hidden>
+        <p><a id="consentLink" target="_blank" rel="noopener noreferrer" data-t="consent"></a></p>
+        <p class="note" data-t="pasteNote"></p>
+        <div class="row">
+          <input id="pasted" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" placeholder="http://127.0.0.1:8083/api/oauth/callback?…">
+          <button id="sendPasted" class="fit" type="button" data-t="send"></button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <form id="form" class="col" autocomplete="off">
+    <section class="card">
+      <h2>YouTube DASH</h2>
+      <label for="dash">Ingestion URL</label>
+      <input id="dash" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
+      <div class="row"><button id="showDash" type="button"></button><button id="clearDash" type="button" data-t="clearDash"></button></div>
+      <p class="note" data-t="dashNote"></p>
+    </section>
+    <section class="card">
+      <h2 data-t="padTitle"></h2>
+      <label class="check"><input id="padHook" type="checkbox"><span data-t="padHook"></span></label>
+      <label class="check"><input id="videoHook" type="checkbox"><span data-t="videoHook"></span></label>
+      <label for="hotkey" data-t="hotkey"></label>
+      <select id="hotkey"><option value="touchpad" data-t="key_touchpad"></option><option value="right" data-t="key_right"></option><option value="left" data-t="key_left"></option><option value="up" data-t="key_up"></option><option value="down" data-t="key_down"></option></select>
+      <p class="note"><b id="padCombo"></b> <span data-t="padNote"></span></p>
+    </section>
+    <section class="card">
+      <h2 data-t="rtmpTitle"></h2>
+      <p class="note" data-t="testNote"></p>
+      <label for="server" data-t="server"></label>
+      <select id="server">
+        <option value="rtmps://a.rtmps.youtube.com/live2">YouTube RTMPS</option>
+        <option value="rtmp://a.rtmp.youtube.com/live2">YouTube RTMP</option>
+        <option value="" data-t="custom"></option>
+      </select>
+      <label for="url">Server URL</label>
+      <input id="url" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other" placeholder="rtmp://host/app">
+      <label for="key">Stream Key</label>
+      <div class="row" style="margin-top:0"><input id="key" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other"><button id="show" class="fit" type="button"></button></div>
+      <div class="row"><button id="clearKey" type="button" data-t="clearKey" hidden></button></div>
+      <label for="preset" data-t="quality"></label>
+      <select id="preset">
+        <option value="720p30">720p 30fps (3500 kbps)</option>
+        <option value="720p60">720p 60fps (5000 kbps)</option>
+        <option value="1080p30">1080p 30fps (6000 kbps)</option>
+        <option value="1080p60">1080p 60fps (9000 kbps)</option>
+      </select>
+      <label class="check"><input id="audio" type="checkbox"><span data-t="audio"></span></label>
+      <label for="volume"><span data-t="volume"></span>: <span id="volumeValue"></span>%</label>
+      <input id="volume" type="range" min="0" max="100">
+      <div class="row"><button class="primary" type="submit" data-t="saveStream"></button></div>
+    </section>
+  </form>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</main>
+</div>
+
+<dialog id="modal">
+  <h2>Link / QR Code</h2>
+  <div id="device" hidden>
+    <p data-t="deviceStep"></p>
+    <p><a id="verifyLink" target="_blank" rel="noopener noreferrer"></a></p>
+    <p id="userCode"></p>
+    <div id="qr"></div>
+  </div>
+  <p id="modalText"></p>
+  <div class="row">
+    <button id="cancelLink" type="button" data-t="cancel" hidden></button>
+    <button id="closeModal" type="button" data-t="close"></button>
+  </div>
+</dialog>
+
+<script src="/qr.js"></script>
+<script>
+"use strict";
+const T={
+ru:{padTitle:"Комбинация геймпада в игре",padHook:"Перехватывать геймпад в запущенной игре (экспериментально)",videoHook:"Рисовать меню поверх кадра игры, если её буфер это позволяет (экспериментально; включите до запуска игры)",videoOn:"Рисование в кадре включено",videoOff:"Рисование в кадре выключено",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Меняет память игры; возможны её вылет или зависание консоли. Не включайте в сетевых играх.",padOn:"Перехват включён: подействует через 30 с после запуска игры",padOff:"Перехват выключен",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW 12.40",
+modeRtmp:"Fallback / Manual URL",modeTest:"только тестовый сигнал",
+step1:"1. Аккаунт YouTube привязан",step1Url:"1. Задан Ingestion URL",
+step2:"2. Create → Начать новую запись",step3:"3. Идёт отправка DASH",
+guideNote:"Формат клипов — WebM, 1080p. Запись длится до 60 минут.",
+videoBuffer:"Видеобуфер: непрочитано",audioBuffer:"Аудиобуфер: непрочитано",queue:"Очередь отправки",
+kids:"Контент для детей",kidsHint:"Ваше заявление для YouTube",infoNote:"Задан ручной Ingestion URL: эти поля не используются.",
+save:"Сохранить",saved:"Сохранено",bitrate:"Битрейт, Mbps",dropped:"Дроп кадров",gaps:"Разрывы захвата",uploaded:"Отправлено, МБ",uptime:"В эфире",reconnects:"Переподключения",system:"Система",menuToggle:"Открыть / закрыть меню в игре",menuSent:"Команда меню отправлена на консоль",probe:"Список модулей захвата",
+idle:"Ожидание",connecting:"Подключение…",waiting:"Ждём запись на консоли: Create → Начать новую запись",live:"В эфире (тестовый сигнал)",onAir:"Идёт отправка",error:"Ошибка",offline:"Нет связи с PS5",
+ringOn:"идёт",ringWait:"ждём запись",ringOff:"не читается",ringTest:"тестовый сигнал",
+linked:"Привязан: ",noChannel:"(канал не найден)",unlinked:"Не привязан",unlink:"Отвязать",confirmUnlink:"Отвязать аккаунт YouTube?",studio:"Открыть эфир в YouTube Studio",
+deviceStep:"Откройте страницу на телефоне или ПК и введите код:",cancel:"Отменить",close:"Закрыть",needClient:"Сначала сохраните Client ID и Client Secret в Settings.",
+clientSet:"Клиент сохранён",clientNone:"Клиент не задан",saveClient:"Сохранить клиента",importJson:"Загрузить JSON из Google Cloud",linkQr:"Привязать аккаунт по QR-коду",manual:"Или введите вручную (другой клиент сбрасывает привязку):",
+help1:"Включить API:",help2:"Создать клиент (TVs and Limited Input devices) и скачать JSON:",rtmpTitle:"RTMP / RTMPS (запасной · тестовый сигнал)",saveStream:"Сохранить настройки потока",
+savedOn:"Сохранено на консоли: ",clientStored:"Клиент сохранён",accountStored:"Клиент и аккаунт сохранены",webKind:"Клиент типа Web: вход по QR для него не работает, используйте резервный вход (PKCE).",linkedSaved:"Аккаунт привязан и сохранён на консоли",tooBig:"Это не файл OAuth-клиента: он слишком большой",pkceLinked:"Аккаунт уже привязан.",
+clientNote:"Для входа через браузер нужен клиент Desktop app или Web application. Файл и секреты идут по вашей сети без шифрования; обратно панель их не показывает.",
+pkce:"Резервный вход (PKCE)",linkBrowser:"Войти через браузер",consent:"Открыть страницу входа Google",send:"Отправить",pkceNote:"Для клиента Desktop app, если вход по коду не подходит.",
+pasteNote:"Если после входа страница не открылась (панель открыта не на самой PS5), скопируйте адрес из строки браузера целиком и вставьте сюда.",
+dashNone:"Пусто: эфир создаст привязанный аккаунт",dashSaved:"Сохранён адрес на ",clearDash:"Очистить адрес",dashNote:"Нужен, только если трансляцию вы создаёте сами. Адрес секретен, как ключ.",
+testNote:"Захват игры идёт только через DASH. По RTMP отправляется тестовый сигнал: цветные полосы и тишина.",
+server:"Сервер",custom:"Свой RTMP сервер",keySaved:"Ключ сохранён. Оставьте пустым, чтобы не менять",keyNone:"Вставьте ключ трансляции",clearKey:"Удалить сохранённый ключ",
+quality:"Качество тестового сигнала",audio:"Звук включён",volume:"Громкость",show:"Показать",hide:"Скрыть",
+confirmQuit:"Остановить эфир и выгрузить ELF?",gone:"Процесс завершён. Чтобы запустить снова, отправьте ELF на PS5.",wait:"Подождите…"},
+en:{padTitle:"Controller shortcut in games",padHook:"Hook the controller in the running game (experimental)",videoHook:"Draw the menu into the game's frame where its buffer allows it (experimental; switch on before starting the game)",videoOn:"Drawing into the frame is on",videoOff:"Drawing into the frame is off",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Changes the game's memory; the game may crash or the console hang. Not for online games.",padOn:"Hook on: it takes effect 30 s after a game starts",padOff:"Hook off",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW 12.40",
+modeRtmp:"Fallback / Manual URL",modeTest:"test signal only",
+step1:"1. YouTube Account Linked",step1Url:"1. Ingestion URL set",
+step2:"2. Press Create → Start Recording",step3:"3. Live DASH Uplink",
+guideNote:"Clip format WebM, 1080p. A recording lasts up to 60 minutes.",
+videoBuffer:"Video buffer: unread",audioBuffer:"Audio buffer: unread",queue:"Upload queue",
+kids:"Made for kids",kidsHint:"Your declaration to YouTube",infoNote:"A manual ingestion URL is set: these fields are not used.",
+save:"Save",saved:"Saved",bitrate:"Bitrate, Mbps",dropped:"Dropped frames",gaps:"Capture gaps",uploaded:"Uploaded, MB",uptime:"On air",reconnects:"Reconnects",system:"System",menuToggle:"Open / close the in-game menu",menuSent:"Menu command sent to the console",probe:"List capture modules",
+idle:"Idle",connecting:"Connecting…",waiting:"Waiting for a recording: Create → Start new recording",live:"Live (test signal)",onAir:"Uploading",error:"Error",offline:"No connection to the PS5",
+ringOn:"arriving",ringWait:"waiting for a recording",ringOff:"not being read",ringTest:"test signal",
+linked:"Linked: ",noChannel:"(no channel found)",unlinked:"Not linked",unlink:"Unlink",confirmUnlink:"Unlink the YouTube account?",studio:"Open the broadcast in YouTube Studio",
+deviceStep:"Open the page on a phone or computer and enter the code:",cancel:"Cancel",close:"Close",needClient:"Save the Client ID and Client Secret in Settings first.",
+clientSet:"Client saved",clientNone:"No client set",saveClient:"Save client",importJson:"Load JSON from Google Cloud",linkQr:"Link the account by QR code",manual:"Or type it in (a different client drops the link):",
+help1:"Enable the API:",help2:"Create a client (TVs and Limited Input devices) and download its JSON:",rtmpTitle:"RTMP / RTMPS (fallback · test signal)",saveStream:"Save stream settings",
+savedOn:"Saved on the console: ",clientStored:"Client saved",accountStored:"Client and account saved",webKind:"A Web client cannot sign in by QR code: use the fallback sign-in (PKCE).",linkedSaved:"Account linked and saved on the console",tooBig:"This is not an OAuth client file: it is too large",pkceLinked:"An account is already linked.",
+clientNote:"Browser sign-in needs a Desktop app or Web application client. The file and secrets cross your network unencrypted; the panel never shows them again.",
+pkce:"Fallback sign-in (PKCE)",linkBrowser:"Sign in with the browser",consent:"Open Google's sign-in page",send:"Send",pkceNote:"For a Desktop app client, when the code sign-in does not fit.",
+pasteNote:"If no page loads after signing in (the panel is not open on the PS5 itself), copy the whole address from the browser and paste it here.",
+dashNone:"Empty: the linked account creates the broadcast",dashSaved:"An address is saved for ",clearDash:"Clear the address",dashNote:"Only needed when you create the broadcast yourself. The address is as secret as a key.",
+testNote:"The game is captured for DASH only. RTMP carries a test signal: colour bars and silence.",
+server:"Server",custom:"Custom RTMP server",keySaved:"A key is saved. Leave empty to keep it",keyNone:"Paste your stream key",clearKey:"Remove the saved key",
+quality:"Test signal quality",audio:"Sound on",volume:"Volume",show:"Show",hide:"Hide",
+confirmQuit:"Stop streaming and unload the ELF?",gone:"The process has ended. Send the ELF to the PS5 to start it again.",wait:"Please wait…"}};
+const $=id=>document.getElementById(id),all=s=>document.querySelectorAll(s);
+let reachable=true,lang="ru",output="dash",tab=["health","settings"].includes(location.hash.slice(1))?location.hash.slice(1):"dashboard",dashHost="",keySet=false,busy=false,dirty=false,ended=false,loaded=false;
+let status={state:"idle",source:"",kbps:0,dropped:0,video:false,audio:false,width:0,height:0,backlog:0,audio_backlog:0,queued:0,queue:5};
+const t=k=>T[lang][k];
+const set=(e,text)=>{if(e.textContent!==text)e.textContent=text};
+const running=()=>["connecting","live","error","waiting","paused"].includes(status.state);
+function ring(name,arriving,codec){
+  const dash=output==="dash";
+  set($(name+"State"),t(!dash?"ringTest":arriving?"ringOn":running()?"ringWait":"ringOff"));
+  set($(name+"Cap"),codec);
+  $(name+"Cap").className="cap dot"+(dash&&arriving?" on":dash&&running()?" wait":"");
+}
+function counts(){
+  set($("titleCount"),[...$("title").value].length+"/100");
+  set($("descriptionCount"),[...$("description").value].length+"/900");
+}
+function paint(){
+  const s=status,dash=output==="dash",on=running(),onAir=s.state==="live"&&s.source!=="test";
+  document.documentElement.lang=lang;
+  all("[data-t]").forEach(e=>set(e,t(e.dataset.t)));
+  set($("padCombo"),status.hotkey_label?status.hotkey_label+(lang==="ru"?" (2 с).":" (2 s)."):"");
+  all("[data-title]").forEach(e=>e.title=t(e.dataset.title));
+  all("[data-tab]").forEach(e=>{const here=e.dataset.tab===tab;if(here)e.setAttribute("aria-current","page");else e.removeAttribute("aria-current");$("tab-"+e.dataset.tab).hidden=!here});
+  all("[data-output]").forEach(e=>{e.setAttribute("aria-pressed",e.dataset.output===output);e.disabled=busy||on||ended});
+  set($("show"),t($("key").type==="password"?"show":"hide"));
+  set($("showDash"),t($("dash").type==="password"?"show":"hide"));
+  $("key").placeholder=t(keySet?"keySaved":"keyNone");
+  $("dash").placeholder=dashHost?t("dashSaved")+dashHost:t("dashNone");
+  $("clearDash").disabled=busy||ended||!(dashHost||$("dash").value);$("clearKey").hidden=!keySet;$("infoNote").hidden=!dashHost;
+  all("#lang span").forEach(e=>e.className=e.dataset.lang===lang?"on":"");
+  set($("state"),t(onAir?"onAir":s.state));$("state").className=s.state;
+  set($("online"),!reachable?"Offline":s.state==="live"?"Live":"Online");$("online").className=reachable?"":"off";
+  $("start").hidden=on;$("stop").hidden=!on;
+  $("start").disabled=busy||ended;$("stop").disabled=busy||ended;
+  $("probe").disabled=busy||on||ended;all(".quit").forEach(e=>e.disabled=busy||ended);$("menuToggle").disabled=busy||ended;
+  ring("video",s.video,dash?"VP9 "+(s.width&&s.height<1000?s.width+"×"+s.height:"1080p60"):"H.264");
+  ring("audio",s.audio,dash?"Opus 48 kHz":"AAC");
+  set($("uplink"),(s.kbps/1000).toFixed(1)+" Mbps • "+s.dropped+" Drops");
+  const linked=!!(account&&account.linked);
+  set($("step1").firstChild,t(!linked&&dashHost?"step1Url":"step1"));
+  $("step1").className=linked||dashHost?"done":"";
+  $("step2").className=s.video?"done":"";
+  $("step3").className=onAir?"done":"";
+  for(const [id,value] of [["backlog",s.backlog],["audioBacklog",s.audio_backlog]]){$(id).style.width=value+"%";set($(id+"Text"),value+"%")}
+  set($("queue"),s.queued+" / "+(s.queue||5));
+  counts();paintYoutube();
+}
+function clock(){const d=new Date();set($("clock"),String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"))}
+async function post(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"X-PS5Stream":"1","Content-Type":"application/json"},body:typeof body==="string"?body:body?JSON.stringify(body):""});
+  if((r.headers.get("content-type")||"").startsWith("text/plain"))return r.text();
+  const j=await r.json();if(!j.ok)throw new Error(j.error);return j;
+}
+let toastTimer=0;
+function say(text,bad){
+  const e=$("toast");clearTimeout(toastTimer);set(e,text||"");e.hidden=!text;e.className=bad?"bad":"";
+  if(text&&text!==t("wait"))toastTimer=setTimeout(()=>e.hidden=true,bad?15000:7000);
+}
+async function act(fn){
+  busy=true;say(t("wait"));paint();
+  try{say(await fn()||"")}catch(e){say(e.message,true);set($("modalText"),e.message)}
+  busy=false;paint();refresh();
+}
+const privacy=()=>(document.querySelector("[name=privacy]:checked")||{value:"private"}).value;
+async function load(){
+  const c=await (await fetch("/api/config")).json();
+  lang=c.lang;output=c.output;keySet=c.key_set;dashHost=c.dash_host;
+  $("title").value=c.title;$("description").value=c.description;$("kids").checked=c.kids;$("padHook").checked=c.pad_hook;$("videoHook").checked=c.video_hook;$("hotkey").value=c.overlay_hotkey;
+  all("[name=privacy]").forEach(e=>e.checked=e.value===c.privacy);
+  $("url").value=c.url;$("preset").value=c.preset;$("audio").checked=c.audio;$("volume").value=c.volume;set($("volumeValue"),String(c.volume));
+  syncServer();loaded=true;paint();
+}
+let account=null,qrShown="",wasLinked=null;
+function paintYoutube(){
+  const y=account;if(!y)return;
+  set($("ytState"),y.linked?t("linked")+(y.channel||t("noChannel")):t("unlinked"));
+  $("ytState").className=y.linked?"live":"";
+  set($("ytError"),y.save_error||y.error);
+  if(wasLinked===false&&y.linked&&!busy)say(y.save_error||t("linkedSaved"),!!y.save_error);
+  wasLinked=y.linked;
+  set($("clientState"),t(y.client_set?"clientSet":"clientNone"));
+  const pending=y.expires_in>0,device=pending&&!!y.user_code,redirect=pending&&!!y.consent_url;
+  $("link").disabled=busy||ended;
+  $("linkBrowser").hidden=pending;$("linkBrowser").disabled=busy||ended||!y.client_set||y.linked;
+  $("linkQr").hidden=!y.client_set||y.linked;$("linkQr").disabled=busy||ended;
+  $("importButton").disabled=$("saveClient").disabled=busy||ended||running();
+  $("cancelLink").hidden=!device;$("cancelRedirect").hidden=!redirect;
+  $("unlink").hidden=!y.linked;$("unlink").disabled=busy||ended||running();
+  $("device").hidden=!device;$("redirect").hidden=!redirect;
+  if(device){
+    set($("userCode"),y.user_code);set($("verifyLink"),y.verification_url);$("verifyLink").href=y.verification_url;
+    if(qrShown!==y.verification_url){qrShown=y.verification_url;$("qr").innerHTML=qrSvg(qrShown);$("qr").hidden=!$("qr").innerHTML}
+    set($("modalText"),"");
+  }else if(y.linked)set($("modalText"),t("linked")+(y.channel||t("noChannel")));
+  else if(y.error)set($("modalText"),y.error);
+  if(redirect)$("consentLink").href=y.consent_url;
+  $("ytBroadcast").hidden=!y.broadcast;
+  if(y.broadcast)$("ytStudio").href="https://studio.youtube.com/video/"+encodeURIComponent(y.broadcast)+"/livestreaming";
+}
+function syncServer(){const s=$("server");s.value=[...s.options].some(o=>o.value===$("url").value)?$("url").value:""}
+async function save(){
+  await post("/api/config",{output,dash:$("dash").value.trim(),title:$("title").value.trim(),description:$("description").value,privacy:privacy(),kids:$("kids").checked,url:$("url").value.trim(),key:$("key").value.trim(),preset:$("preset").value,audio:$("audio").checked,volume:+$("volume").value,lang});
+  $("key").value="";$("dash").value="";dirty=false;await load();
+  return t("savedOn")+"config.json";
+}
+async function refresh(){
+  if(ended)return;
+  try{
+    if(!loaded)await load();
+    const get=async path=>(await fetch(path,{signal:AbortSignal.timeout?AbortSignal.timeout(3000):undefined})).json();
+    const s=await get("/api/status");account=await get("/api/youtube");status=s;reachable=true;paint();
+    if(!busy&&document.activeElement!==$("hotkey"))$("hotkey").value=s.hotkey;
+    set($("fps"),s.fps.toFixed(1));set($("mbps"),(s.kbps/1000).toFixed(1));set($("dropped"),String(s.dropped));
+    set($("gaps"),String(s.gaps));set($("uploaded"),(s.uploaded/1048576).toFixed(0));set($("reconnects"),String(s.reconnects));
+    const u=s.uptime,p=n=>String(n).padStart(2,"0");
+    set($("uptime"),`${Math.floor(u/3600)}:${p(Math.floor(u/60)%60)}:${p(u%60)}`);
+    set($("why"),s.error);
+    const log=$("log"),bottom=log.scrollTop+log.clientHeight>=log.scrollHeight-8;
+    set(log,s.log.join("\n"));if(bottom)log.scrollTop=log.scrollHeight;
+  }catch(e){reachable=false;paint();set($("state"),t("offline"));$("state").className="error"}
+}
+for(const id of ["form","info"]){
+  $(id).addEventListener("submit",e=>{e.preventDefault();act(save)});
+  $(id).addEventListener("input",()=>dirty=true);
+}
+all("[data-tab]").forEach(e=>e.addEventListener("click",()=>{tab=e.dataset.tab;history.replaceState(null,"","#"+tab);say("");paint();scrollTo(0,0)}));
+all("[data-output]").forEach(e=>e.addEventListener("click",()=>act(async()=>{
+  const next=e.dataset.output,body={output:next};
+  /* The RTMPS card moves a plain YouTube address to the encrypted one; the key stays. */
+  if(next==="rtmp"&&$("url").value==="rtmp://a.rtmp.youtube.com/live2")body.url="rtmps://a.rtmps.youtube.com/live2";
+  await post("/api/config",body);output=next;if(body.url){$("url").value=body.url;syncServer()}
+})));
+$("server").addEventListener("change",()=>{$("url").value=$("server").value;if(!$("server").value)$("url").focus()});
+$("url").addEventListener("input",syncServer);
+$("volume").addEventListener("input",()=>set($("volumeValue"),$("volume").value));
+$("show").addEventListener("click",()=>{$("key").type=$("key").type==="password"?"text":"password";paint()});
+$("showDash").addEventListener("click",()=>{$("dash").type=$("dash").type==="password"?"text":"password";paint()});
+$("clearDash").addEventListener("click",()=>act(async()=>{$("dash").value="";if(dashHost){await post("/api/config",{dash_clear:true});dashHost="";return t("savedOn")+"config.json"}}));
+$("dash").addEventListener("input",()=>paint());
+$("clearKey").addEventListener("click",()=>act(async()=>{await post("/api/config",{key_clear:true});keySet=false}));
+const youtube=(button,action,body,done)=>$(button).addEventListener("click",()=>act(async()=>{await post("/api/youtube/"+action,body&&body());return done&&done()}));
+function stored(r){
+  const parts=[t(r.linked?"accountStored":"clientStored")+". "+t("savedOn")+r.saved];
+  if(r.kind==="web"&&!r.linked)parts.push(t("webKind"));
+  if(r.warning)parts.push(r.warning);
+  return parts.join(" ");
+}
+$("saveClient").addEventListener("click",()=>act(async()=>{
+  const r=await post("/api/youtube/client",{client_id:$("clientId").value.trim(),client_secret:$("clientSecret").value.trim()});
+  $("clientId").value=$("clientSecret").value="";return stored(r);
+}));
+$("importButton").addEventListener("click",()=>$("importFile").click());
+$("importFile").addEventListener("change",()=>{
+  const file=$("importFile").files[0];if(!file)return;
+  act(async()=>{
+    try{
+      if(file.size>12000)throw new Error(t("tooBig"));
+      /* The console reads the file: it picks out the client and any tokens. */
+      return stored(await post("/api/youtube/import",await file.text()));
+    }finally{$("importFile").value=""}
+  });
+});
+youtube("linkBrowser","redirect");
+youtube("cancelLink","cancel");
+youtube("cancelRedirect","cancel");
+youtube("sendPasted","code",()=>({address:$("pasted").value.trim()}),()=>{$("pasted").value=""});
+function openLink(){
+  const y=account;if(!y)return;
+  set($("modalText"),y.linked?t("linked")+(y.channel||t("noChannel")):y.client_set?"":t("needClient"));$("modal").showModal();
+  if(y.linked)return;
+  if(!y.client_set){tab="settings";paint();return}
+  if(!(y.expires_in>0&&y.user_code))act(async()=>{await post("/api/youtube/link")});
+}
+$("link").addEventListener("click",openLink);
+$("linkQr").addEventListener("click",openLink);
+$("toast").addEventListener("click",()=>say(""));
+$("closeModal").addEventListener("click",()=>$("modal").close());
+$("unlink").addEventListener("click",()=>{if(confirm(t("confirmUnlink")))act(async()=>{await post("/api/youtube/unlink")})});
+$("lang").addEventListener("click",()=>{lang=lang==="ru"?"en":"ru";paint();act(async()=>{await post("/api/config",{lang})})});
+$("title").addEventListener("input",counts);$("description").addEventListener("input",counts);
+$("padHook").addEventListener("change",e=>{e.stopPropagation();const on=$("padHook").checked;act(async()=>{try{await post("/api/config",{pad_hook:on})}catch(x){$("padHook").checked=!on;throw x}return t(on?"padOn":"padOff")})});
+$("padHook").addEventListener("input",e=>e.stopPropagation());
+$("videoHook").addEventListener("input",e=>e.stopPropagation());
+$("videoHook").addEventListener("change",e=>{e.stopPropagation();const on=$("videoHook").checked;act(async()=>{try{await post("/api/config",{video_hook:on})}catch(x){$("videoHook").checked=!on;throw x}return t(on?"videoOn":"videoOff")})});
+$("hotkey").addEventListener("input",e=>e.stopPropagation());
+$("hotkey").addEventListener("change",e=>{e.stopPropagation();const key=$("hotkey").value;act(async()=>{
+  try{await post("/api/config",{overlay_hotkey:key})}catch(x){$("hotkey").value=status.hotkey;throw x}
+  status.hotkey=key;status.hotkey_label="";return t("hotkeySaved")+t("key_"+key);
+})});
+$("start").addEventListener("click",()=>act(async()=>{if(dirty)await save();await post("/api/start")}));
+$("stop").addEventListener("click",()=>act(async()=>{await post("/api/stop")}));
+all(".quit").forEach(e=>e.addEventListener("click",()=>{if(confirm(t("confirmQuit")))act(async()=>{await post("/api/quit");ended=true;return t("gone")})}));
+$("menuToggle").addEventListener("click",()=>act(async()=>{await post("/api/menu/toggle");return t("menuSent")}));
+$("probe").addEventListener("click",()=>act(async()=>{set($("report"),await post("/api/probe"));$("report").hidden=false}));
+paint();clock();setInterval(clock,5000);
+(async function tick(){await refresh();setTimeout(tick,1000)})();
+</script>
+</html>

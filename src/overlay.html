@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ProsperoCast Overlay</title>
+<style>
+:root{--glass:rgba(16,18,42,.86);--tile:rgba(78,80,128,.30);--text:#f4f5ff;--dim:#a9b0d8;--cyan:#00d2ff;--violet:#8a2be2;--ok:#2ee87a;--warn:#ffc153;--bad:#ff5c7a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:#070a1c}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;color:var(--text);font:16px/1.35 Inter,Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;overflow-x:hidden;
+background:radial-gradient(60% 55% at 15% 100%,rgba(42,72,200,.45),transparent 70%),radial-gradient(55% 55% at 90% 0%,rgba(128,60,190,.40),transparent 70%),linear-gradient(165deg,#0b1030,#070a1c 70%)}
+svg.i{width:1em;height:1em;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#stage{--u:clamp(8px,min(1vw,1.75vh),19px);width:min(100% - 24px,calc(var(--u)*86));font-size:var(--u);display:flex;flex-direction:column;gap:1.2em;padding:12px 0}
+.glass{background:var(--glass);border:1px solid rgba(130,150,255,.16);box-shadow:0 .8em 2.4em rgba(0,0,0,.45)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1em;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:1.2em;border-radius:99em;padding:.8em 1.8em;font-size:1.55em;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:.6em;font-weight:800}
+.brand b{background:linear-gradient(90deg,#4f8dff,#c25bff);-webkit-background-clip:text;background-clip:text;color:transparent;margin-left:-.35em}
+.waves{width:2.7em;height:1.85em;filter:drop-shadow(0 0 .3em rgba(105,90,255,.9))}
+.sep{width:1px;align-self:stretch;background:rgba(160,175,255,.22)}
+.dot{display:inline-block;width:.65em;height:.65em;border-radius:50%;background:#6b7199;flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 .6em var(--ok)}.dot.wait{background:var(--warn);box-shadow:0 0 .6em var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 .6em var(--bad)}
+#live{display:flex;align-items:center;gap:.5em}
+#timer{font-variant-numeric:tabular-nums;gap:.6em}
+.frame{padding:2px;border-radius:2.1em;background:linear-gradient(100deg,var(--cyan),var(--violet));box-shadow:-.4em 0 2.2em rgba(0,210,255,.35),.4em 0 2.2em rgba(138,43,226,.45)}
+.tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1.8em;padding:1.9em;border-radius:calc(2.1em - 2px);background:rgba(14,16,40,.95)}
+button{font:inherit;color:inherit;border:2px solid transparent;cursor:pointer;background:var(--tile)}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1em;min-height:10em;padding:1em .4em;border-radius:1.3em;color:#dfe2ff;transition:transform .12s,box-shadow .12s}
+.tile svg.i{font-size:3.4em;stroke-width:2}
+.tile span{font-size:1.35em;line-height:1.2;text-align:center}
+.tile.active{background:linear-gradient(155deg,rgba(22,96,210,.85),rgba(40,46,130,.75));color:#fff}
+.tile.focus{border-color:#3ea6ff;box-shadow:0 0 0 1px #3ea6ff,0 0 1.8em rgba(40,150,255,.75),0 .5em 1em -.2em var(--cyan);transform:translateY(-.2em);color:#fff}
+.tile.off{opacity:.45}
+.bar{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;align-items:center;border-radius:2em;padding:1.4em 1em}
+.bar>div{display:flex;align-items:center;justify-content:center;gap:.8em;font-size:1.5em;min-height:2.4em;padding:0 .4em;white-space:nowrap}
+.bar>div+div{border-left:1px solid rgba(160,175,255,.18)}.bar>div:last-child{border-left:0}
+.yt{width:2.6em;height:1.8em}
+.small{font-size:.82em;color:var(--dim);display:block}
+#message{min-height:1.5em;margin:0;text-align:center;font-size:1.3em;color:var(--warn);overflow-wrap:anywhere}
+.hints{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.6em 1.4em;border-radius:99em;padding:.8em 1.8em;font-size:1.3em}
+.hints i{display:inline-flex;align-items:center;justify-content:center;width:1.7em;height:1.7em;border-radius:50%;border:2px solid;font-style:normal;margin-right:.5em;vertical-align:middle}
+.hints .x{color:#6f9dff}.hints .o{color:#ff6674}.hints span>b{font-weight:400;vertical-align:middle}
+.keys{font-weight:700;margin-right:.5em}
+#panel{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(4,6,18,.78);padding:12px}
+.box{width:min(560px,100%);max-height:100%;overflow:auto;padding:24px;border-radius:24px;background:#12163a;border:1px solid rgba(120,150,255,.35);box-shadow:0 0 50px rgba(90,70,230,.45);text-align:center}
+.box h2{margin:0 0 12px;font-size:22px}.box p{margin:8px 0;overflow-wrap:anywhere}
+#code{font:800 38px/1.2 ui-monospace,monospace;letter-spacing:.08em}
+#qr{display:inline-block;background:#fff;border-radius:14px;padding:6px;line-height:0}#qr:empty{display:none}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}td{padding:5px 4px;border-bottom:1px solid rgba(160,175,255,.15)}td+td{text-align:right}
+.choices{display:flex;gap:12px;margin-top:18px}.choices button{flex:1;min-height:52px;border-radius:14px}
+#away{text-align:center;font-size:18px;padding:24px}#away button{margin-top:18px;min-height:52px;padding:0 28px;border-radius:14px}
+@media(max-width:700px){#stage{--u:10px}.tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:1em;padding:1.2em}.bar{grid-template-columns:1fr 1fr;gap:.6em 0}.bar>div:nth-child(odd){border-left:0}.pill{gap:.8em;padding:.7em 1.1em;font-size:1.35em}.top{justify-content:center}}
+</style>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7.500 5v14l11.500-7z" fill="currentColor"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" stroke-linecap="butt"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10V7.500a4 4 0 0 1 8 0V10"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17-5-5-5-12 0-17"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.500v2.500H14zM20 14v.1M17.500 17.500H20V20h-2.500zM14 20v.1M7 7v.1M17 7v.1M7 17v.1"/></symbol>
+<symbol id="i-bars" viewBox="0 0 24 24"><path d="M6 20v-7M12 20V8M18 20V4" stroke-width="3.600" stroke-linecap="butt"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M7 6.300a8 8 0 1 0 10 0"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5h4.500"/></symbol>
+</svg>
+
+<main id="stage">
+  <div class="top">
+    <div class="pill glass">
+      <div class="brand"><svg class="waves" viewBox="0 0 76 52" fill="none" stroke="url(#w)" stroke-width="6" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="w" x1="0" y1="0" x2="76" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#2f9bff"/><stop offset="1" stop-color="#c04dff"/></linearGradient></defs><circle cx="38" cy="26" r="7" fill="url(#w)" stroke="none"/><path d="M25 14q-9 12 0 24M51 14q9 12 0 24M13 5q-17 21 0 42M63 5q17 21 0 42"/></svg><span>Prospero</span><b>Cast</b></div>
+      <div class="sep"></div>
+      <div id="live"><i class="dot" id="liveDot"></i><span id="liveText">READY</span></div>
+      <div class="sep"></div>
+      <div id="format">VP9 1080p60</div>
+    </div>
+    <div class="pill glass" id="timer"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span id="uptime">00:00:00</span></div>
+  </div>
+  <div class="frame"><div class="tiles" id="tiles">
+    <button class="tile" type="button" id="go"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span></span></button>
+    <button class="tile" type="button" id="pause"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg><span></span></button>
+    <button class="tile" type="button" id="privacy"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span>Private</span></button>
+    <button class="tile" type="button" id="link"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg><span>Link / QR</span></button>
+    <button class="tile" type="button" id="telemetry"><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg><span>Telemetry</span></button>
+    <button class="tile" type="button" id="quit"><svg class="i" aria-hidden="true"><use href="#i-power"/></svg><span>Quit ELF</span></button>
+  </div></div>
+  <div class="bar glass">
+    <div><svg class="yt" viewBox="0 0 26 18" aria-hidden="true"><rect width="26" height="18" rx="4.500" fill="#f00"/><path d="M10.500 5v8l7-4z" fill="#fff"/></svg><span id="output"><b>YouTube</b> DASH</span></div>
+    <div><svg class="i" style="font-size:1.5em;color:var(--dim)" aria-hidden="true"><use href="#i-bars"/></svg><span><span id="rate">0.0 Mbps</span><span class="small" id="drops">0 Drops</span></span></div>
+    <div><svg class="i" viewBox="0 0 24 24" style="font-size:1.6em;color:var(--cyan)" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M10.500 9v6l4-3z"/></svg><span>VP9 Ring</span><i class="dot" id="videoDot"></i></div>
+    <div><svg class="i" viewBox="0 0 24 24" style="font-size:1.6em;color:#b46bff" aria-hidden="true"><path d="M3 10v4M7 7v10M11 3v18M15 8v8M19 6v12M22 10v4"/></svg><span>Opus 48k</span><i class="dot" id="audioDot"></i></div>
+  </div>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div class="hints glass"><span><i class="x">×</i><b>Select</b></span><span class="sep"></span><span><i class="o">○</i><b>Back</b></span><span class="sep"></span><span><span class="keys"><span id="combo">L1+R1+Touchpad</span> (2s)</span>On-console menu</span></div>
+</main>
+
+<div id="away" hidden><p>Overlay hidden.</p><button type="button" id="back">Show the overlay</button></div>
+
+<div id="panel" role="dialog" aria-modal="true" hidden>
+  <div class="box">
+    <h2 id="panelTitle"></h2>
+    <p id="panelText"></p>
+    <div id="code"></div>
+    <div id="qr"></div>
+    <table id="figures"></table>
+    <div class="choices"><button class="tile" type="button" id="no">Back</button><button class="tile" type="button" id="yes" hidden></button></div>
+  </div>
+</div>
+
+<script src="/qr.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const tiles=[...document.querySelectorAll("#tiles .tile")];
+const PRIVACY=["private","unlisted","public"],NAMES={private:"Private",unlisted:"Unlisted",public:"Public"},ICONS={private:"lock",unlisted:"link",public:"globe"};
+let status={state:"idle"},config={privacy:"private",output:"dash"},account={},address="";
+let focus=0,dialog=null,choice=0,busy=false,ended=false,hidden=false;
+const running=()=>["connecting","live","error","waiting","paused"].includes(status.state);
+const set=(e,text)=>{if(e.textContent!==text)e.textContent=text};
+const say=text=>set($("message"),text||"");
+
+async function get(path){const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+async function post(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"X-PS5Stream":"1"},body:body?JSON.stringify(body):""});
+  const answer=await r.json();if(!answer.ok)throw new Error(answer.error||"HTTP "+r.status);return answer;
+}
+async function act(fn){
+  if(busy||ended)return;busy=true;paint();say("Please wait…");
+  try{say(await fn())}catch(e){say(e.message)}
+  busy=false;await refresh();
+}
+
+function icon(id,name){$(id).querySelector("use").setAttribute("href","#i-"+name)}
+function label(id,text){set($(id).querySelector("span"),text)}
+function paint(){
+  const s=status,on=running(),dash=config.output==="dash";
+  const words={idle:"READY",connecting:"CONNECTING",live:"LIVE",waiting:"WAITING",paused:"PAUSED",error:"ERROR"};
+  const colour={live:"on",idle:"on",connecting:"wait",waiting:"wait",paused:"wait",error:"bad"};
+  if(s.hotkey_label)set($("combo"),s.hotkey_label);
+  set($("liveText"),ended?"CLOSED":s.offline?"OFFLINE":words[s.state]||"READY");
+  $("liveDot").className="dot "+(ended||s.offline?"bad":colour[s.state]||"");
+  set($("format"),!dash?"RTMP test signal":s.width?"VP9 "+s.height+"p60":"VP9 1080p60");
+  const u=s.uptime||0;set($("uptime"),[u/3600|0,u/60%60|0,u%60].map(n=>String(n).padStart(2,"0")).join(":"));
+  label("go",on?"Stop Stream":"Go Live");icon("go",on?"stop":"play");$("go").classList.toggle("active",on);
+  label("pause",s.state==="paused"?"Resume Stream":"Pause Stream");icon("pause",s.state==="paused"?"play":"pause");
+  $("pause").classList.toggle("active",s.state==="paused");$("pause").classList.toggle("off",!on||!dash);
+  label("privacy",NAMES[config.privacy]||"Private");icon("privacy",ICONS[config.privacy]||"lock");$("privacy").classList.toggle("off",on);
+  tiles.forEach((e,i)=>{e.classList.toggle("focus",!dialog&&i===focus);e.disabled=ended});
+  $("output").innerHTML=dash?"<b>YouTube</b> DASH":"<b>RTMP</b> test";
+  set($("rate"),((s.kbps||0)/1000).toFixed(1)+" Mbps");set($("drops"),(s.dropped||0)+" Drops");
+  for(const kind of ["video","audio"])$(kind+"Dot").className="dot"+(dash&&s[kind]?" on":dash&&on?" wait":"");
+  if(dialog){
+    $("no").classList.toggle("focus",choice===0);$("yes").classList.toggle("focus",choice===1);
+    if(dialog.live)dialog.live();
+  }
+}
+
+async function refresh(){
+  if(ended)return;
+  try{
+    [status,config,account]=await Promise.all([get("/api/status"),get("/api/config"),get("/api/youtube")]);
+    if(!address)address=(await get("/api/address")).panel||(location.hostname==="127.0.0.1"?"":location.origin);
+  }catch(e){status={state:"idle",offline:true}}
+  paint();
+}
+
+/* A dialog: the safe choice has the focus, so that a stray press changes nothing. */
+function open(title,options){
+  dialog=options;choice=0;
+  set($("panelTitle"),title);set($("panelText"),options.text||"");set($("code"),"");$("qr").innerHTML="";$("figures").innerHTML="";
+  $("yes").hidden=!options.yes;set($("yes"),options.yes||"");set($("no"),options.yes?"Cancel":"Back");
+  $("panel").hidden=false;paint();
+}
+function shut(){
+  if(dialog&&dialog.closed)dialog.closed();
+  dialog=null;$("panel").hidden=true;paint();
+}
+function confirmChoice(){
+  const run=choice===1&&dialog.yes?dialog.run:null;
+  shut();if(run)act(run);
+}
+
+function figures(){
+  const s=status,rows=[["State",s.state],["Picture",s.width?s.width+" × "+s.height:"–"],["VP9 ring",s.video?"arriving":"no data"],["Opus ring",s.audio?"arriving":"no data"],
+    ["Bitrate",((s.kbps||0)/1000).toFixed(1)+" Mbps"],["Pictures per second",(s.fps||0).toFixed(1)],["Dropped frames",s.dropped||0],["Capture gaps",s.gaps||0],
+    ["Unread video / audio",(s.backlog||0)+"% / "+(s.audio_backlog||0)+"%"],["Upload queue",(s.queued||0)+" / "+(s.queue||5)],["Sent",((s.uploaded||0)/1e6).toFixed(0)+" MB"],["Reconnects",s.reconnects||0]];
+  if(s.error)rows.push(["Last error",s.error]);
+  const table=$("figures");table.textContent="";
+  for(const [name,value] of rows){const row=table.insertRow();row.insertCell().textContent=name;row.insertCell().textContent=value}
+}
+
+/* While on air nothing about the account is shown: the screen may be part of the picture. */
+let shownCode="";
+function linkText(){
+  const y=account,device=!running()&&y.expires_in>0&&y.user_code;
+  const where=address?"Panel: "+address:"Panel: http://<console address>:8083";
+  set($("panelText"),device?"Open "+y.verification_url+" and enter the code:":
+    (y.linked?"YouTube linked: "+(y.channel||"(no channel)")+". ":running()?"":y.client_set?(y.error||"Not linked.")+" ":"No OAuth client yet: load the JSON in the panel's Settings. ")+where);
+  set($("code"),device?y.user_code:"");
+  const target=device?y.verification_url:address;
+  if(shownCode!==target||!$("qr").innerHTML){shownCode=target;$("qr").innerHTML=target?qrSvg(target):""}
+}
+
+const actions={
+  go(){
+    if(running())return open("Stop the stream?",{text:"The YouTube broadcast will be completed.",yes:"Stop Stream",run:async()=>{await post("/api/stop");return "Stopped"}});
+    open("Go live?",{text:config.output==="dash"?"Visibility: "+NAMES[config.privacy]+". Then on the PS5: Create → Start new recording.":"RTMP sends a test signal only.",yes:"Go Live",run:async()=>{await post("/api/start");return ""}});
+  },
+  pause(){
+    if(!running()||config.output!=="dash")return say("Only a running DASH stream can be paused");
+    const on=status.state!=="paused";
+    const run=async()=>{await post("/api/pause",{paused:on});return on?"Paused: nothing is being sent":"Resumed"};
+    if(!on)return act(run);
+    open("Pause the stream?",{text:"Nothing is sent until you resume. The broadcast stays open.",yes:"Pause",run});
+  },
+  privacy(){
+    if(running())return say("Visibility applies to the next broadcast: stop the stream first");
+    const next=PRIVACY[(PRIVACY.indexOf(config.privacy)+1)%3];
+    act(async()=>{await post("/api/config",{privacy:next});return "Next broadcast: "+NAMES[next]});
+  },
+  link(){
+    const start=!running()&&account.client_set&&!account.linked&&!(account.expires_in>0);
+    shownCode="";
+    open("Link / QR",{live:linkText,closed:()=>{if(start)post("/api/youtube/cancel").catch(()=>{})}});
+    if(start)post("/api/youtube/link").then(refresh).catch(e=>say(e.message));
+  },
+  telemetry(){open("Telemetry",{live:figures})},
+  quit(){open("Quit ProsperoCast?",{text:"Streaming stops and the ELF unloads.",yes:"Quit ELF",run:async()=>{await post("/api/quit");ended=true;return "ProsperoCast has been unloaded."}})}
+};
+
+function hide(){
+  if(dialog)shut();
+  hidden=true;$("stage").hidden=true;$("away").hidden=false;
+  window.close(); /* works only where the browser lets a page close itself */
+}
+function show(){hidden=false;$("stage").hidden=false;$("away").hidden=true;paint()}
+
+/* One press may arrive by two ways (as a key and as a gamepad button): the second is dropped. */
+let last={};
+function press(name,source){
+  const now=performance.now();
+  if(last.name===name&&last.source!==source&&now-last.at<250)return;
+  last={name,source,at:now};
+  if(hidden){if(name==="cross")show();return}
+  if(dialog){
+    if(name==="circle")shut();
+    else if((name==="left"||name==="right")&&dialog.yes){choice=name==="right"?1:0;paint()}
+    else if(name==="cross")confirmChoice();
+    return;
+  }
+  const columns=getComputedStyle($("tiles")).gridTemplateColumns.split(" ").length;
+  const step={left:-1,right:1,up:-columns,down:columns}[name];
+  if(step){const to=focus+step;if(to>=0&&to<6)focus=to;say("");paint()}
+  else if(name==="circle")hide();
+  else if(name==="cross"&&!busy&&!ended)actions[tiles[focus].id]();
+}
+
+tiles.forEach((e,i)=>e.addEventListener("click",()=>{if(!dialog&&!busy){focus=i;paint();actions[e.id]()}}));
+$("no").addEventListener("click",()=>{choice=0;confirmChoice()});
+$("yes").addEventListener("click",()=>{choice=1;confirmChoice()});
+$("back").addEventListener("click",show);
+
+const KEYS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",Enter:"cross",Escape:"circle",Backspace:"circle"};
+addEventListener("keydown",e=>{const name=KEYS[e.key];if(!name)return;e.preventDefault();if(!e.repeat)press(name,"keys")});
+
+/* navigator.getGamepads(), where there is one: the standard mapping. */
+const BUTTONS={0:"cross",1:"circle",12:"up",13:"down",14:"left",15:"right"};
+let held={};
+function gamepads(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  const now={};
+  for(const pad of pads){
+    if(!pad)continue;
+    const shoulders=pad.buttons[4]&&pad.buttons[4].pressed&&pad.buttons[5]&&pad.buttons[5].pressed;
+    for(const [index,name] of Object.entries(BUTTONS)){
+      if(!pad.buttons[index]||!pad.buttons[index].pressed)continue;
+      now[name]=true;
+      if(!held[name]&&!shoulders&&document.hasFocus())press(name,"gamepad");
+    }
+  }
+  held=now;requestAnimationFrame(gamepads);
+}
+
+paint();refresh();setInterval(refresh,1000);
+requestAnimationFrame(gamepads);
+</script>
+</body>
+</html>
