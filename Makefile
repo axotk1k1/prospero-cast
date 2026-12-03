@@ -51,8 +51,14 @@ build/qr.h: src/qr.js tools/embed.py | build
 build/ca.h: $(CA_BUNDLE) tools/embed.py | build
 	python3 tools/embed.py $(CA_BUNDLE) $@ ca_bundle
 
-$(ELF): $(SOURCES) src/source_capture.c src/pad_hook.c src/pad_hook.h src/game.c src/game.h src/hud.c src/video_overlay.c src/video_overlay.h src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include -o $@ $(SOURCES) src/source_capture.c src/pad_hook.c src/game.c src/hud.c src/video_overlay.c \
+# The SDK's kernel memory access is not safe from two threads at once (src/kernel_lock.c).
+KERNEL_LOCKED := kernel_get_fw_version kernel_copyin kernel_copyout kernel_get_proc kernel_proc_copyin \
+                 kernel_proc_copyout kernel_get_vmem_protection kernel_mprotect kernel_dynlib_handle \
+                 kernel_dynlib_dlsym kernel_dynlib_mapbase_addr
+KERNEL_WRAP := $(foreach f,$(KERNEL_LOCKED),-Wl,--wrap=$(f))
+
+$(ELF): $(SOURCES) src/source_capture.c src/pad_hook.c src/pad_hook.h src/game.c src/game.h src/hud.c src/video_overlay.c src/video_overlay.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/pad_hook.c src/game.c src/hud.c src/video_overlay.c src/kernel_lock.c \
 		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lpthread -ldl \
 		-lSceUserService
 

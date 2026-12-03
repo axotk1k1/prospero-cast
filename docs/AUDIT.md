@@ -481,3 +481,19 @@ a size over 4 GiB. `scePadRead` is hooked as well as `scePadReadState` (every re
 masked, stride 120 bytes, the PS4 `ScePadData` size; not confirmed for PS5 titles). The hook's cave
 moved to 0x2800 below the end of `.eh_frame` (magic CATPAD3); a CATPAD1/2 hook from an older payload
 is given back first.
+
+## 2026-12-03 18:45: the whole payload stopped; the SDK's kernel access is not thread-safe
+
+Console log: the build above started at 18:44:49, the pad hook's search started at 18:45:19, and
+nothing was logged after that (not even the 30 s stall line from the controller thread); port 8083
+accepted connections but never answered. klog: two unnamed threads at priority 767 (our controller
+thread's) at ~90% CPU, and `SCE_LNC_EVENT_APP_KILL_END` for the game blocked for 40 s.
+
+Cause: the payload SDK's `kernel_copyin`/`kernel_copyout` (crt kernel.c) re-point one process-wide pipe
+and socket pair at the target address for every copy, with no lock. The screen menu's thread, the
+controller thread and the search thread copied at the same time. The same race fits 17:55 (pid 153);
+moving the search to a third thread made it more likely. Fix: `src/kernel_lock.c` puts every
+`kernel_*` call of the payload's sources behind one recursive mutex, via `-Wl,--wrap=` in the
+Makefile (`source_capture.c` included, unchanged). The disassembly shows `game_read`/`game_write`/
+`game_library` going through `__wrap_*`. A racing copy may have written to a wrong kernel address, so
+the console was restarted before the next run.
