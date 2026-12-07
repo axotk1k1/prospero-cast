@@ -74,8 +74,8 @@ build/overlay_blob.bin: build/overlay_blob.elf
 	llvm-objcopy -O binary --only-section=.text $< $@
 build/overlay_blob.h: build/overlay_blob.bin tools/embed.py
 	python3 tools/embed.py build/overlay_blob.bin $@ overlay_blob
-$(OVERLAY): $(SO)/loader.c $(OP)/pt.c $(OP)/pt.h $(SO)/overlay.h build/overlay_blob.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -o $@ $(SO)/loader.c $(OP)/pt.c -lkernel
+$(OVERLAY): $(SO)/loader.c $(SO)/hud_gfx.c $(SO)/hud_gfx.h $(OP)/pt.c $(OP)/pt.h $(SO)/overlay.h build/overlay_blob.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -o $@ $(SO)/loader.c $(SO)/hud_gfx.c $(OP)/pt.c -lkernel -lScePad -lSceUserService
 overlay: $(OVERLAY)
 
 build:

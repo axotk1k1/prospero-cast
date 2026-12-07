@@ -176,10 +176,11 @@ struct ov_shared_state {
 
 /* Widget tree GCHandles owned exclusively by SceShellUIMain inside PUI.Application.Update.
  * Every MonoObject is stored as a GC handle (never raw pointers) because Mono SGen moves objects! */
-#define OV_MAX_HANDLES 64
+#define OV_MAX_HANDLES 96
 struct ov_ui_widgets {
     int built;
     int visible;
+    int use_images;
     uint32_t last_seq;
     int64_t last_paint_ms;
     uint32_t handles[OV_MAX_HANDLES];
@@ -187,6 +188,18 @@ struct ov_ui_widgets {
 
     uint32_t scene_root;
     uint32_t root_panel;
+
+    /* Preloaded ImageAssets (GCHandles) */
+    uint32_t img_card_idle;
+    uint32_t img_card_sel;
+    uint32_t img_card_conf;
+    uint32_t img_ico_stop;
+    uint32_t img_ico_play;
+    uint32_t img_ico_pause;
+    uint32_t img_dot_green;
+    uint32_t img_dot_amber;
+    uint32_t img_dot_red;
+    uint32_t img_dot_gray;
 
     /* Top bar */
     uint32_t status_dot;
@@ -228,6 +241,8 @@ struct ov_ui_widgets {
     void *widget_cls;
     void *panel_cls;
     void *label_cls;
+    void *imagebox_cls;
+    void *imageasset_cls;
     void *detach_method;
     void *gamepad_get_data; /* Sce.PlayStation.Core.Input.GamePad.GetData(int) */
     int detach_kind; /* 1=RemoveFromParent(0), 2=RemoveChild(1), 3=RemoveChild(2), 0=Visible/Alpha only */
@@ -269,6 +284,7 @@ struct overlay_args {
     volatile uint32_t stage;
     volatile uint32_t stop_requested;
     volatile uint32_t done;
+    volatile uint32_t host_buttons; /* polled by loader via scePadSetProcessPrivilege(1) */
     volatile uint32_t update_ticks;
     volatile uint32_t gp_found;
     volatile uint32_t last_gp_raw;

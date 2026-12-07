@@ -4,6 +4,7 @@
  * SceShellUI (never touching game memory), and restores all hooks cleanly on exit.
  *
  * Copyright (C) 2026 ProsperoCast. GPL-3.0-or-later. */
+#include "hud_gfx.h"
 #include "overlay.h"
 #include "overlay_blob.h"
 #include "../overlay_probe/pt.h"
@@ -55,6 +56,26 @@ static void notify(const char *text) {
     memset(&req, 0, sizeof req);
     snprintf(req.message, sizeof req.message, "%s", text);
     sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
+}
+
+/* Privileged DualSense reader inside ps5-overlay.elf (never patches libScePad.sprx). */
+extern int sceUserServiceInitialize(void *);
+extern int sceUserServiceGetInitialUser(int *);
+extern int scePadInit(void);
+extern int scePadSetProcessPrivilege(int);
+extern int scePadOpen(int user_id, int type, int index, const void *param);
+extern int scePadReadState(int handle, void *data);
+
+static int open_privileged_pad(void) {
+    (void)kernel_set_ucred_authid(getpid(), 0x4800000000010003ULL);
+    int r = sceUserServiceInitialize(NULL);
+    int uid = 0;
+    if (sceUserServiceGetInitialUser(&uid) < 0) uid = 0x10000000;
+    (void)scePadInit();
+    int priv = scePadSetProcessPrivilege(1);
+    int h = scePadOpen(uid, 0, 0, NULL);
+    say("pad: user_init=0x%x uid=0x%x priv=0x%x handle=0x%x", (unsigned)r, (unsigned)uid, (unsigned)priv, (unsigned)h);
+    return h;
 }
 
 static pid_t find_shell(void) {
@@ -380,7 +401,10 @@ int main(void) {
     mkdir("/data/ps5-stream", 0755);
     journal = fopen("/data/ps5-stream/shell_overlay.log", "w");
     say("ProsperoCast SceShellUI overlay, firmware 0x%08x", kernel_get_fw_version());
+    if (hud_gfx_generate("/data/ps5-stream")) say("warning: could not generate HUD PNG assets");
+    else say("HUD PNG assets generated in /data/ps5-stream");
 
+    int pad_h = open_privileged_pad();
     pid_t shell = find_shell();
     if (!shell) { say("SceShellUI not found"); return 1; }
 
@@ -397,42 +421,58 @@ int main(void) {
 
     struct ov_hook_slot h_upd = {0};
     int tried_upd = 0, notified = 0;
-    uint32_t last_stage = 0;
+    uint32_t last_stage = 0, last_btn = 0, loop_i = 0;
 
     while (!got_signal) {
-        struct overlay_args snap;
-        if (kernel_proc_copyout(shell, remote, &snap, sizeof snap)) {
-            say("SceShellUI exited or became unreadable");
-            break;
+        if (pad_h >= 0) {
+            uint8_t pad_data[256];
+            memset(pad_data, 0, sizeof pad_data);
+            if (scePadReadState(pad_h, pad_data) == 0) {
+                uint32_t btn = 0;
+                memcpy(&btn, pad_data, sizeof btn);
+                if (btn != last_btn) {
+                    last_btn = btn;
+                    kernel_proc_copyin(shell, &btn,
+                                       remote + (intptr_t)offsetof(struct overlay_args, host_buttons), sizeof btn);
+                }
+            }
         }
-        if (snap.stage != last_stage) {
-            last_stage = snap.stage;
-            say("stage=%u detach=%s update=%s gp_found=%u ticks=%u",
-                last_stage, snap.ui.detach_name, snap.update_sig, snap.gp_found, snap.update_ticks);
+
+        if ((loop_i++ % 5) == 0) { /* inspect SceShellUI state every 100 ms */
+            struct overlay_args snap;
+            if (kernel_proc_copyout(shell, remote, &snap, sizeof snap)) {
+                say("SceShellUI exited or became unreadable");
+                break;
+            }
+            if (snap.stage != last_stage) {
+                last_stage = snap.stage;
+                say("stage=%u detach=%s update=%s gp_found=%u ticks=%u",
+                    last_stage, snap.ui.detach_name, snap.update_sig, snap.gp_found, snap.update_ticks);
+            }
+            if (snap.update_hook.requested && !tried_upd) {
+                tried_upd = 1;
+                h_upd = snap.update_hook;
+                install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook),
+                             &h_upd, tramp_base, "PUI.Application.Update");
+            }
+            if (snap.stage == OV_STAGE_HOOKED && !notified) {
+                notified = 1;
+                notify("ProsperoCast HUD active (hold L1+R1+Touchpad 2s)");
+            }
+            static uint32_t diag_i = 0;
+            if (++diag_i == 20 || diag_i == 50) {
+                say("diag: ticks=%u scene=%s img=%d open=%d vis=%d built=%d daemon=%d btn=0x%x [%s] err=%s",
+                    snap.update_ticks, snap.ui.scene_name, snap.ui.use_images,
+                    snap.shared.open, snap.ui.visible, snap.ui.built, snap.shared.daemon_online,
+                    last_btn, snap.diag_info, snap.error);
+            }
+            if (snap.done) {
+                snap.error[sizeof snap.error - 1] = 0;
+                if (*snap.error) say("error: %s", snap.error);
+                break;
+            }
         }
-        if (snap.update_hook.requested && !tried_upd) {
-            tried_upd = 1;
-            h_upd = snap.update_hook;
-            install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook),
-                         &h_upd, tramp_base, "PUI.Application.Update");
-        }
-        if (snap.stage == OV_STAGE_HOOKED && !notified) {
-            notified = 1;
-            notify("ProsperoCast HUD active (hold L1+R1+Touchpad 2s)");
-        }
-        static uint32_t diag_i = 0;
-        if (++diag_i == 20 || diag_i == 50) {
-            say("diag: ticks=%u scene=%s open=%d vis=%d built=%d daemon=%d [%s] err=%s",
-                snap.update_ticks, snap.ui.scene_name,
-                snap.shared.open, snap.ui.visible, snap.ui.built, snap.shared.daemon_online,
-                snap.diag_info, snap.error);
-        }
-        if (snap.done) {
-            snap.error[sizeof snap.error - 1] = 0;
-            if (*snap.error) say("error: %s", snap.error);
-            break;
-        }
-        usleep(100000);
+        usleep(20000);
     }
 
     if (got_signal) {
