@@ -248,6 +248,7 @@ void overlay_parse_hud_json(struct ov_shared_state *s, const char *json) {
             s->open = !s->open;
             s->subpanel = OV_SUB_NONE;
             s->confirm_tile = -1;
+            s->last_input_ms = 0; /* refreshed on next UI tick */
         }
     }
     s->seq++;
@@ -482,9 +483,8 @@ static void poll_shell_gamepad(struct mono_ctx *m, int64_t now_ms) {
     }
 }
 
-static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
+static void detach_from_scene(struct mono_ctx *m, struct ov_ui_widgets *u) {
     if (!u->root_panel) return;
-    pui_visible(m, u->widget_cls, u->root_panel, 0);
     if (u->detach_kind == 1 && u->detach_method) {
         mono_invoke(m, u->detach_method, u->root_panel, 0, 0, "RemoveFromParent");
     } else if (u->detach_kind == 2 && u->detach_method && u->scene_root) {
@@ -494,7 +494,15 @@ static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
         uint8_t dispose = 1;
         void *argv[2] = {u->root_panel, &dispose};
         mono_invoke(m, u->detach_method, u->scene_root, argv, 0, "RemoveChild");
+    } else {
+        pui_visible(m, u->widget_cls, u->root_panel, 0);
     }
+    u->visible = 0;
+}
+
+static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
+    if (!u->root_panel) return;
+    if (u->visible) detach_from_scene(m, u);
     if (u->root_gchandle) {
         m->a->mono_gchandle_free(u->root_gchandle);
         u->root_gchandle = 0;
@@ -510,18 +518,22 @@ static int build_ui_tree(struct mono_ctx *m) {
     struct ov_ui_widgets *u = &m->a->ui;
     if (u->built) return 1;
 
-    void *path = m->a->mono_string_new(m->domain, "Game");
+    static const char LAYERS[4][16] = {"SystemOverlay", "Notification", "TopMenu", "Game"};
     void *scene = 0, *root = 0;
-    void *argv[1] = {path};
-    if (!mono_invoke(m, mono_method(m, u->layers_cls, "FindContainerSceneByPath", 1),
-                     0, argv, &scene, "FindContainerSceneByPath") || !scene)
-        return 0;
+    void *find_m = mono_method(m, u->layers_cls, "FindContainerSceneByPath", 1);
+    for (size_t i = 0; i < sizeof LAYERS / sizeof *LAYERS && !scene; i++) {
+        void *path = m->a->mono_string_new(m->domain, LAYERS[i]);
+        void *argv[1] = {path};
+        if (mono_invoke(m, find_m, 0, argv, &scene, "FindContainerSceneByPath") && scene)
+            ov_strcpy(u->scene_name, sizeof u->scene_name, LAYERS[i]);
+    }
+    if (!scene) return 0;
     if (!mono_invoke(m, mono_method(m, u->scene_cls, "get_RootWidget", 0),
                      scene, 0, &root, "RootWidget") || !root)
         return 0;
 
     u->scene_root = root;
-    /* Full-screen transparent overlay root container (hidden until shortcut opens it). */
+    /* Full-screen transparent overlay root container (attached to scene_root only when open). */
     u->root_panel = make_panel(m, u, 0, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
     if (!u->root_panel) return 0;
     u->root_gchandle = m->a->mono_gchandle_new(u->root_panel, 1);
@@ -587,8 +599,6 @@ static int build_ui_tree(struct mono_ctx *m) {
                                      0.92f, 0.95f, 1.0f, 1.0f);
     pui_visible(m, u->widget_cls, u->sub_panel, 0);
 
-    pui_visible(m, u->widget_cls, u->root_panel, 0);
-    pui_append(m, u->widget_cls, root, u->root_panel);
     u->built = 1;
     u->visible = 0;
     return 1;
@@ -600,14 +610,11 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
     if (!u->built && !build_ui_tree(m)) return;
 
     if (!s->open) {
-        if (u->visible) {
-            pui_visible(m, u->widget_cls, u->root_panel, 0);
-            u->visible = 0;
-        }
+        if (u->visible) detach_from_scene(m, u);
         return;
     }
     if (!u->visible) {
-        pui_visible(m, u->widget_cls, u->root_panel, 1);
+        pui_append(m, u->widget_cls, u->scene_root, u->root_panel);
         u->visible = 1;
     }
 
@@ -801,6 +808,7 @@ void overlay_ui_tick(struct overlay_args *a) {
     /* Check auto-close (20s idle) and confirmation timeout (3s) on UI thread too. */
     struct ov_shared_state snap;
     spin_lock(&a->shared.lock);
+    if (a->shared.open && a->shared.last_input_ms == 0) a->shared.last_input_ms = now;
     if (a->shared.open && a->shared.last_input_ms > 0 && now - a->shared.last_input_ms >= OV_IDLE_MS) {
         a->shared.open = 0;
         a->shared.subpanel = OV_SUB_NONE;

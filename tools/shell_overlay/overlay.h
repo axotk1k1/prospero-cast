@@ -226,6 +226,7 @@ struct ov_ui_widgets {
     void *gamepad_get_data; /* Sce.PlayStation.Core.Input.GamePad.GetData(int) */
     int detach_kind; /* 1=RemoveFromParent(0), 2=RemoveChild(1), 3=RemoveChild(2), 0=Visible/Alpha only */
     char detach_name[32];
+    char scene_name[32];
 };
 
 struct overlay_args {
