@@ -10,7 +10,14 @@
 #include <sys/syscall.h>
 #endif
 
+#ifdef __PROSPERO__
+void kernel_lock_start(void); /* kernel_lock.c: from here on, one thread at a time in kernel_* */
+#endif
+
 int main(int argc, char **argv) {
+#ifdef __PROSPERO__
+    kernel_lock_start(); /* first, before any thread exists */
+#endif
     const char *dir = "/data/ps5-stream";
     int port = APP_PORT;
 #ifdef __PROSPERO__

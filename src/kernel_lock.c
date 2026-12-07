@@ -12,31 +12,40 @@
  * payload's sources through the wrappers below, so no source file has to remember it. The
  * lock is recursive: a caller may already hold it. */
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <sys/types.h>
 
+/* The SDK's start-up code (__kernel_init) calls these too, through the same wrappers, before
+ * main and before pthread functions are resolved (calling them then jumped to 0, 2026-12-03
+ * 18:50). Until kernel_lock_start() there is one thread only, so the lock is skipped. */
 static pthread_mutex_t lock;
-static pthread_once_t once = PTHREAD_ONCE_INIT;
-static void make_lock(void) {
+static atomic_int ready;
+void kernel_lock_start(void);
+void kernel_lock_start(void) {
     pthread_mutexattr_t a;
     pthread_mutexattr_init(&a);
     pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init(&lock, &a);
     pthread_mutexattr_destroy(&a);
+    atomic_store(&ready, 1);
 }
-static void take(void) {
-    pthread_once(&once, make_lock);
+static int take(void) {
+    if (!atomic_load(&ready)) return 0;
     pthread_mutex_lock(&lock);
+    return 1;
 }
-static void give(void) { pthread_mutex_unlock(&lock); }
+static void give(int taken) {
+    if (taken) pthread_mutex_unlock(&lock);
+}
 
 #define LOCKED(type, name, params, args)                                                                               \
     type __real_##name params;                                                                                         \
     type __wrap_##name params;                                                                                         \
     type __wrap_##name params {                                                                                        \
-        take();                                                                                                        \
+        int taken = take();                                                                                            \
         type result = __real_##name args;                                                                              \
-        give();                                                                                                        \
+        give(taken);                                                                                                   \
         return result;                                                                                                 \
     }
 
