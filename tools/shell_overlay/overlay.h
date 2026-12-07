@@ -269,11 +269,13 @@ struct overlay_args {
 
     /* Read-only function pointers into SceShellUI's libScePad.sprx (NEVER patched!) */
     int (*pad_set_priv)(int);
+    int (*pad_set_intercept)(int);
     int (*pad_open)(int, int, int, const void *);
     int (*pad_get_handle)(int, int, int);
     int (*pad_read_state)(int, void *);
     int pad_user_id;
     int pad_handle;
+    int pad_intercepted;
 
     /* Daemon connection */
     uint16_t port; /* 8083 */

@@ -418,6 +418,32 @@ static uint32_t make_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t
     return lh;
 }
 
+static void pui_scale(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t wh, float s) {
+    void *obj = gc_get(m, wh);
+    if (!obj) return;
+    /* Try float ScaleX/ScaleY first, then Vector3 Scale (Sce.PlayStation.Core.Vector3). */
+    if (pui_set(m, u->widget_cls, obj, "ScaleX", &s) && pui_set(m, u->widget_cls, obj, "ScaleY", &s)) {
+        ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " sc:XY");
+        return;
+    }
+    void *core = mono_img(m, "Sce.PlayStation.Core", "/system_ex/common_ex/lib/Sce.PlayStation.Core.dll");
+    void *v3 = core ? m->a->mono_class_from_name(core, "Sce.PlayStation.Core", "Vector3") : 0;
+    if (!v3) v3 = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI", "Vector3");
+    if (v3) {
+        void *boxed = m->a->mono_object_new(m->domain, v3);
+        void *val = boxed ? m->a->mono_object_unbox(boxed) : 0;
+        float one = 1.0f;
+        void *argv[3] = {&s, &s, &one};
+        if (val && mono_invoke(m, mono_method(m, v3, ".ctor", 3), val, argv, 0, "Vector3")) {
+            if (pui_set(m, u->widget_cls, obj, "Scale", val)) {
+                ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " sc:V3");
+                return;
+            }
+        }
+    }
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " sc:NO");
+}
+
 static void pui_center_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t lh) {
     if (!lh) return;
     int center = 1; /* HorizontalAlignment.Center */
@@ -650,9 +676,10 @@ static int build_ui_tree(struct mono_ctx *m) {
         return 0;
 
     u->scene_root = gc_track(m, u, root);
-    /* Full-screen transparent overlay root container (attached to scene_root when open). */
-    u->root_panel = make_panel(m, u, 0, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
+    /* Root overlay container scaled to 75% (-25%) and centered in 1920x1080 space. */
+    u->root_panel = make_panel(m, u, 0, 240, 135, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
     if (!u->root_panel) return 0;
+    pui_scale(m, u, u->root_panel, 0.75f);
 
     /* Try loading anti-aliased rounded glass PNG assets from /user/data/ps5-stream/. */
     uint32_t bg_asset = load_image_asset(m, u, "/user/data/ps5-stream/hud_bg.png");
@@ -1278,7 +1305,7 @@ void overlay_main(struct overlay_args *a) {
         int act = OV_ACT_NONE;
         char priv[12];
         priv[0] = 0;
-        int is_open = 0;
+        int is_open = 0, want_intercept = 0;
 
         spin_lock(&a->shared.lock);
         act = a->shared.pending_action;
@@ -1287,7 +1314,14 @@ void overlay_main(struct overlay_args *a) {
             ov_strcpy(priv, sizeof priv, a->shared.pending_privacy);
         }
         is_open = a->shared.open;
+        want_intercept = a->shared.open || a->shared.closing_mask;
         spin_unlock(&a->shared.lock);
+
+        /* Block game controller input while the HUD is open (or its closing button is still held). */
+        if (a->pad_set_intercept && want_intercept != a->pad_intercepted) {
+            (void)a->pad_set_intercept(want_intercept ? 1 : 0);
+            a->pad_intercepted = want_intercept;
+        }
 
         if (act != OV_ACT_NONE) {
             http_post_action(a, act, priv);
@@ -1301,6 +1335,12 @@ void overlay_main(struct overlay_args *a) {
             poll_ticks--;
         }
         a->usleep(20000);
+    }
+
+    /* Always release controller interception on exit. */
+    if (a->pad_set_intercept && a->pad_intercepted) {
+        (void)a->pad_set_intercept(0);
+        a->pad_intercepted = 0;
     }
 
     /* Request clean UI removal on SceShellUIMain and wait up to 2 seconds. */
