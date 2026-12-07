@@ -22,6 +22,7 @@
     X(mono_signature_get_param_count, uint32_t, (void *))                                          \
     X(mono_class_get_method_from_name, void *, (void *, const char *, int))                        \
     X(mono_class_get_property_from_name, void *, (void *, const char *))                           \
+    X(mono_property_get_get_method, void *, (void *))                                              \
     X(mono_property_get_set_method, void *, (void *))                                              \
     X(mono_compile_method, void *, (void *))                                                       \
     X(mono_runtime_invoke, void *, (void *, void *, void **, void **))                             \
@@ -271,6 +272,7 @@ struct overlay_args {
     volatile uint32_t update_ticks;
     volatile uint32_t gp_found;
     volatile uint32_t last_gp_raw;
+    char diag_info[128];
     char update_sig[64];
     char error[160];
 };

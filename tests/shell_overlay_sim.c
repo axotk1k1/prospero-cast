@@ -118,6 +118,7 @@ int main(void) {
     a.mono_signature_get_param_count = signature_get_param_count;
     a.mono_class_get_method_from_name = method_from_name;
     a.mono_class_get_property_from_name = property_from_name;
+    a.mono_property_get_get_method = set_method;
     a.mono_property_get_set_method = set_method;
     a.mono_compile_method = compile_method;
     a.mono_runtime_invoke = runtime_invoke;

@@ -305,6 +305,27 @@ static int mono_invoke(struct mono_ctx *m, void *fn, void *obj, void **argv, voi
     return 1;
 }
 
+static int pui_has_prop(struct mono_ctx *m, void *type, const char *prop_name) {
+    void *prop = 0;
+    for (void *t = type; t && !prop; t = m->a->mono_class_get_parent(t))
+        prop = m->a->mono_class_get_property_from_name(t, prop_name);
+    return prop && m->a->mono_property_get_set_method(prop) != 0;
+}
+
+static int pui_get_bool(struct mono_ctx *m, void *type, void *obj, const char *prop_name, int def) {
+    if (!obj || !type || !m->a->mono_property_get_get_method) return def;
+    void *prop = 0;
+    for (void *t = type; t && !prop; t = m->a->mono_class_get_parent(t))
+        prop = m->a->mono_class_get_property_from_name(t, prop_name);
+    void *getter = prop ? m->a->mono_property_get_get_method(prop) : 0;
+    if (!getter) return def;
+    void *exc = 0;
+    void *boxed = m->a->mono_runtime_invoke(getter, obj, 0, &exc);
+    if (!boxed || exc) return def;
+    uint8_t *v = (uint8_t *)m->a->mono_object_unbox(boxed);
+    return v ? (*v != 0) : def;
+}
+
 static int pui_set(struct mono_ctx *m, void *type, void *obj, const char *prop_name, void *val) {
     if (!obj || !type) return 0;
     void *prop = 0;
@@ -463,6 +484,18 @@ static int reflect_shell_ui(struct mono_ctx *m) {
         u->gamepad_get_data = mono_reflect_method(m, gp_cls, "GetData", 1, &gp_argc);
     }
     m->a->gp_found = u->gamepad_get_data ? 1 : 0;
+    /* Record which PUI properties actually exist on Widget/Panel/Label. */
+    m->a->diag_info[0] = 0;
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, "p:");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "X") ? "X" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "Y") ? "Y" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "Width") ? "W" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "Height") ? "H" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "BackgroundColor") ? "B" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->label_cls, "Text") ? "T" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->label_cls, "TextColor") ? "C" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->widget_cls, "Visible") ? "V" : "-");
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->widget_cls, "Alpha") ? "A" : "-");
     return 1;
 }
 
@@ -533,18 +566,34 @@ static int build_ui_tree(struct mono_ctx *m) {
     struct ov_ui_widgets *u = &m->a->ui;
     if (u->built) return 1;
 
-    static const char LAYERS[4][16] = {"SystemOverlay", "Notification", "TopMenu", "Game"};
-    void *scene = 0, *root = 0;
+    static const char LAYERS[4][16] = {"Notification", "Game", "TopMenu", "SystemOverlay"};
+    void *scene = 0, *root = 0, *fallback_scene = 0;
+    char fallback_name[16];
+    fallback_name[0] = 0;
     void *find_m = mono_method(m, u->layers_cls, "FindContainerSceneByPath", 1);
-    for (size_t i = 0; i < sizeof LAYERS / sizeof *LAYERS && !scene; i++) {
+    void *root_m = mono_method(m, u->scene_cls, "get_RootWidget", 0);
+    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " s:");
+    for (size_t i = 0; i < sizeof LAYERS / sizeof *LAYERS; i++) {
         void *path = m->a->mono_string_new(m->domain, LAYERS[i]);
         void *argv[1] = {path};
-        if (mono_invoke(m, find_m, 0, argv, &scene, "FindContainerSceneByPath") && scene)
-            ov_strcpy(u->scene_name, sizeof u->scene_name, LAYERS[i]);
+        void *sc = 0;
+        if (mono_invoke(m, find_m, 0, argv, &sc, "FindContainerSceneByPath") && sc) {
+            void *rw = 0;
+            int vis = 0;
+            if (mono_invoke(m, root_m, sc, 0, &rw, "RootWidget") && rw)
+                vis = pui_get_bool(m, u->widget_cls, rw, "Visible", 1);
+            ov_strcat(m->a->diag_info, sizeof m->a->diag_info, LAYERS[i]);
+            ov_strcat(m->a->diag_info, sizeof m->a->diag_info, vis ? ":1," : ":0,");
+            if (!fallback_scene) { fallback_scene = sc; ov_strcpy(fallback_name, sizeof fallback_name, LAYERS[i]); }
+            if (!scene && vis) { scene = sc; ov_strcpy(u->scene_name, sizeof u->scene_name, LAYERS[i]); }
+        }
+    }
+    if (!scene && fallback_scene) {
+        scene = fallback_scene;
+        ov_strcpy(u->scene_name, sizeof u->scene_name, fallback_name);
     }
     if (!scene) return 0;
-    if (!mono_invoke(m, mono_method(m, u->scene_cls, "get_RootWidget", 0),
-                     scene, 0, &root, "RootWidget") || !root)
+    if (!mono_invoke(m, root_m, scene, 0, &root, "RootWidget") || !root)
         return 0;
 
     u->scene_root = gc_track(m, u, root);
