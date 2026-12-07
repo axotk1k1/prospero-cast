@@ -497,3 +497,18 @@ moving the search to a third thread made it more likely. Fix: `src/kernel_lock.c
 Makefile (`source_capture.c` included, unchanged). The disassembly shows `game_read`/`game_write`/
 `game_library` going through `__wrap_*`. A racing copy may have written to a wrong kernel address, so
 the console was restarted before the next run.
+
+## 2026-12-07: an overlay for any game, through SceShellUI (probe built, not run)
+
+LPZ Framegen (c9de5de) and the main menu of GTA6-FM (a236d2c) draw inside one particular game. GTA6-FM
+also has a panel made of the shell's own widgets inside `SceShellUI` (`src/svc/`), which does not depend
+on how the game presents; that repository has no licence, so nothing was copied from it.
+
+`tools/overlay_probe` tries that route on 12.40: `make overlay-probe` builds `ps5-overlay-check.elf`
+(finds `SceShellUI` and the functions, reads only) and `ps5-overlay-probe.elf` (maps `box.c` into
+`SceShellUI`, shows a panel in the `Game` scene for 10 s, removes it). It attaches with ptrace
+(`pt.c` from ps5-payload-dev/elfldr, GPL-3.0-or-later), starts one thread, and switches off
+`Diagnostics.CheckRunningOnMainThread` while the box exists. The widgets are touched from a thread
+that is not the UI thread: a crash or a frozen interface is possible. The code's logic runs on Linux
+against a pretend Mono (`tests/test_overlay_probe.py`). Open on the console: whether the functions and
+classes exist, whether the box appears over a game, and whether the clip recording contains it.

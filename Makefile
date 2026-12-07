@@ -6,6 +6,7 @@
 #   make host     Linux build of the same daemon (needs system OpenSSL)
 #   make host-hevc  Linux daemon that replays an HEVC file (PS5STREAM_HEVC_FILE)
 #   make test     host end-to-end tests (needs python3, ffmpeg, openssl)
+#   make overlay-probe  one-shot test of drawing from SceShellUI (tools/overlay_probe)
 #   make check    strings audit of the payload
 #   make deploy   PS5_HOST=<console address>
 PS5_PAYLOAD_SDK ?= /opt/ps5-payload-sdk
@@ -27,7 +28,7 @@ DUMP    := ps5-capture-dump.elf
 SHMDUMP := ps5-shm-dump.elf
 SHMWATCH := ps5-shm-watch.elf
 
-.PHONY: all dump shm-dump shm-watch host host-hevc test check deploy clean
+.PHONY: overlay-probe all dump shm-dump shm-watch host host-hevc test check deploy clean
 all: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH)
 dump: $(DUMP)
 $(DUMP): tools/capture_dump.c
@@ -39,6 +40,25 @@ shm-watch: $(SHMWATCH)
 $(SHMWATCH): tools/shm_watch.c src/shm_ring.h
 	$(SDK_CC) $(CFLAGS) -o $@ tools/shm_watch.c -lkernel -lpthread
 host: $(HOST)
+
+# The box's code is a flat blob without libraries, to be copied into SceShellUI as it is.
+OP := tools/overlay_probe
+BLOB_CFLAGS := $(CFLAGS) -DBOX_BLOB -ffreestanding -fno-builtin -fPIE -fno-stack-protector -fno-jump-tables \
+               -fno-asynchronous-unwind-tables -mno-red-zone
+build/box.o: $(OP)/box.c $(OP)/box.h | build
+	$(SDK_CC) $(BLOB_CFLAGS) -c -o $@ $(OP)/box.c
+build/box.elf: build/box.o $(OP)/box.ld
+	ld.lld -pie --no-dynamic-linker -z norelro -T $(OP)/box.ld -o $@ build/box.o
+build/box.bin: build/box.elf
+	llvm-objcopy -O binary --only-section=.text $< $@
+build/box_blob.h: build/box.bin tools/embed.py
+	python3 tools/embed.py build/box.bin $@ box_blob
+OP_SOURCES := $(OP)/probe.c $(OP)/pt.c
+ps5-overlay-check.elf: $(OP_SOURCES) $(OP)/box.h $(OP)/pt.h build/box_blob.h
+	$(SDK_CC) $(CFLAGS) -Wno-unused-function -Ibuild -DCHECK_ONLY -o $@ $(OP_SOURCES) -lkernel
+ps5-overlay-probe.elf: $(OP_SOURCES) $(OP)/box.h $(OP)/pt.h build/box_blob.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -o $@ $(OP_SOURCES) -lkernel
+overlay-probe: ps5-overlay-check.elf ps5-overlay-probe.elf
 
 build:
 	mkdir -p build
@@ -81,4 +101,4 @@ deploy: $(ELF)
 	@test -n "$(PS5_HOST)" || { echo "Set PS5_HOST"; exit 1; }
 	$(PS5_PAYLOAD_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p 9021 $(ELF)
 clean:
-	rm -rf build $(ELF) ps5-youtube-stream.elf $(DUMP) $(SHMDUMP) $(SHMWATCH)
+	rm -rf build $(ELF) ps5-youtube-stream.elf $(DUMP) $(SHMDUMP) $(SHMWATCH) ps5-overlay-check.elf ps5-overlay-probe.elf
