@@ -5,7 +5,7 @@
 
 #define APP_NAME "prospero-cast" /* the process and file name */
 #define APP_TITLE "ProsperoCast"
-#define APP_VERSION "1.0.0"
+#define APP_VERSION "0.1.0"
 #define APP_PORT 8083
 
 /* log.c: a ring of recent lines (shown in the panel) plus a size-capped file.

@@ -242,7 +242,7 @@ static int no_sleep(unsigned us) { (void)us; return 0; }
 
 #define SAMPLE(state, seq) \
     "{\"state\":\"" state "\",\"elapsed_sec\":1457,\"resolution_fps\":\"1080p60\",\"bitrate_mbps\":17.3," \
-    "\"drops\":0,\"visibility\":\"private\",\"watch_url\":\"https://youtu.be/dQw4w9WgXcQ\",\"vp9_active\":true," \
+    "\"drops\":0,\"visibility\":\"private\",\"watch_url\":\"https://youtu.be/EXAMPLE-ID1\",\"vp9_active\":true," \
     "\"opus_active\":true,\"hotkey_mask\":1051648,\"error\":\"\",\"output\":\"dash\",\"format\":\"VP9 1080p60\"," \
     "\"hotkey\":\"touchpad\",\"hotkey_label\":\"L1+R1+Touchpad\",\"panel\":\"http://203.0.113.7:8083/overlay\"," \
     "\"fps\":59.9,\"queued\":1,\"queue\":6,\"backlog\":3,\"audio_backlog\":1,\"toggle_seq\":" #seq "}"
@@ -300,7 +300,7 @@ static int unit(const char *assets, const char *dump_path) {
     assert(!strcmp(a.shared.state, "LIVE") && a.shared.uptime == 1457 && a.shared.fps_x10 == 599 &&
            a.shared.mbps_x10 == 173 && a.shared.video && a.shared.audio &&
            a.shared.hotkey_mask == OV_BTN_DEFAULT_COMBO &&
-           !strcmp(a.shared.watch_url, "https://youtu.be/dQw4w9WgXcQ"));
+           !strcmp(a.shared.watch_url, "https://youtu.be/EXAMPLE-ID1"));
     /* The panel's button does */
     overlay_parse_hud_json(&a.shared, SAMPLE("LIVE", 1));
     tick(1600);
@@ -383,7 +383,7 @@ static int unit(const char *assets, const char *dump_path) {
     tick(11850);
     assert(!widget(a.ui.sub_layer)->hidden);
     shows(OV_T_SUB_TITLE, "Link / QR", SUB_TEXT_X, DECK_RIGHT);
-    shows(OV_T_SUB_LINE, "YouTube:  https://youtu.be/dQw4w9WgXcQ", SUB_TEXT_X, DECK_RIGHT - 20);
+    shows(OV_T_SUB_LINE, "YouTube:  https://youtu.be/EXAMPLE-ID1", SUB_TEXT_X, DECK_RIGHT - 20);
     shows(OV_T_SUB_LINE + 1, "Web panel:  http://203.0.113.7:8083/overlay", SUB_TEXT_X, DECK_RIGHT - 20);
     snapshot("link");
     press(OV_BTN_CIRCLE, 11900);
