@@ -162,7 +162,8 @@ private and never commit it.
 ProsperoCast is free software under the [GNU General Public License](LICENSE), version 3 or (at your
 option) any later version. It comes with no warranty. The controller hook follows
 [LPZ Framegen](https://github.com/Lilpez/LPZ-Framegen), the tiled buffer layout
-[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg), both GPL-3.0.
+[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg), both GPL-3.0. The in-game HUD's lettering is rendered
+from [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](tools/shell_overlay/Inter-LICENSE.txt).
 
 ## По-русски
 

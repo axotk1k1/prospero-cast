@@ -160,22 +160,50 @@ int lan_address(char *out, size_t max) {
 
 /* Compact JSON snapshot for the SceShellUI in-game HUD overlay (no log array). */
 static void api_hud_state(int fd) {
-    char stream[2048], yt[4096], broadcast_id[64] = "", broadcast_url[128] = "", host[INET_ADDRSTRLEN] = "",
-         panel[128] = "", format[32], body[4096];
-    if (!stream_status_json(stream, sizeof stream)) { reply(fd, 500, "status too long"); return; }
+    char status[2048], yt[4096], broadcast[64] = "", watch[128] = "", host[INET_ADDRSTRLEN] = "", panel[128] = "",
+         resolution[16], format[32], error[256] = "", escaped[1600], body[4096];
+    status[0] = '{';
+    size_t length = stream_status_json(status + 1, sizeof status - 2);
+    if (!length) { reply(fd, 500, "status too long"); return; }
+    strcpy(status + 1 + length, "}");
+    /* The figures of /api/status under the HUD's names. */
+    static const char *const KEYS[] = {"state", "uptime", "kbps", "dropped", "video", "audio", "height", "fps",
+                                       "queued", "queue", "backlog", "audio_backlog"};
+    enum { STATE, UPTIME, KBPS, DROPPED, VIDEO, AUDIO, HEIGHT, FPS, QUEUED, QUEUE, BACKLOG, AUDIO_BACKLOG, KEY_COUNT };
+    char value[KEY_COUNT][24];
+    for (int i = 0; i < KEY_COUNT; i++)
+        if (json_get(status, KEYS[i], value[i], sizeof value[i]) != 1) strcpy(value[i], "0");
+    (void)json_get(status, "error", error, sizeof error);
+    json_escape(escaped, sizeof escaped, error);
+    /* ERROR means given up; a failed connection that is being retried is still WAIT. */
+    const char *state = !strcmp(value[STATE], "live") ? "LIVE"
+                      : !strcmp(value[STATE], "paused") ? "PAUSED"
+                      : !strcmp(value[STATE], "idle") ? "READY"
+                      : !strcmp(value[STATE], "error") && !stream_running() ? "ERROR" : "WAIT";
     struct config c = config_get();
     const struct hotkey *k = hotkey_find(c.overlay_hotkey);
     if (!k) k = &HOTKEYS[0];
-    if (youtube_status_json(yt, sizeof yt)) (void)json_path(yt, "broadcast", broadcast_id, sizeof broadcast_id);
-    if (*broadcast_id) snprintf(broadcast_url, sizeof broadcast_url, "https://youtu.be/%s", broadcast_id);
+    if (youtube_status_json(yt, sizeof yt)) (void)json_path(yt, "broadcast", broadcast, sizeof broadcast);
+    if (*broadcast) snprintf(watch, sizeof watch, "https://youtu.be/%s", broadcast);
     if (lan_address(host, sizeof host)) snprintf(panel, sizeof panel, "http://%s:%d/overlay", host, serving);
-    if (!strcmp(c.output, "dash")) snprintf(format, sizeof format, "VP9 1080p60");
-    else snprintf(format, sizeof format, "RTMP %s", c.preset);
+    if (!strcmp(c.output, "dash")) {
+        int height = atoi(value[HEIGHT]);
+        snprintf(resolution, sizeof resolution, "%dp60", height > 0 ? height : 1080);
+        snprintf(format, sizeof format, "VP9 %s", resolution);
+    } else {
+        snprintf(resolution, sizeof resolution, "%s", c.preset);
+        snprintf(format, sizeof format, "RTMP %s", c.preset);
+    }
     int n = snprintf(body, sizeof body,
-                     "{%s,\"output\":\"%s\",\"format\":\"%s\",\"privacy\":\"%s\","
-                     "\"hotkey\":\"%s\",\"hotkey_mask\":%u,\"hotkey_label\":\"%s\","
-                     "\"broadcast\":\"%s\",\"panel\":\"%s\",\"toggle_seq\":%d}",
-                     stream, c.output, format, c.privacy, k->id, k->mask, k->label, broadcast_url, panel,
+                     "{\"state\":\"%s\",\"elapsed_sec\":%s,\"resolution_fps\":\"%s\",\"bitrate_mbps\":%.1f,"
+                     "\"drops\":%s,\"visibility\":\"%s\",\"watch_url\":\"%s\",\"vp9_active\":%s,"
+                     "\"opus_active\":%s,\"hotkey_mask\":%u,\"error\":\"%s\","
+                     "\"output\":\"%s\",\"format\":\"%s\",\"hotkey\":\"%s\",\"hotkey_label\":\"%s\","
+                     "\"panel\":\"%s\",\"fps\":%s,\"queued\":%s,\"queue\":%s,\"backlog\":%s,"
+                     "\"audio_backlog\":%s,\"toggle_seq\":%d}",
+                     state, value[UPTIME], resolution, atof(value[KBPS]) / 1000, value[DROPPED], c.privacy, watch,
+                     value[VIDEO], value[AUDIO], k->mask, escaped, c.output, format, k->id, k->label, panel,
+                     value[FPS], value[QUEUED], value[QUEUE], value[BACKLOG], value[AUDIO_BACKLOG],
                      atomic_load(&hud_toggle_seq));
     if (n > 0 && (size_t)n < sizeof body) respond(fd, 200, "application/json", body, (size_t)n);
     else reply(fd, 500, "hud state too long");
@@ -288,12 +316,12 @@ static void route(int fd, const char *method, const char *path, const char *quer
         } else if (!strcmp(path, "/api/config")) {
             const char *error = config_apply(body);
             reply(fd, error ? 400 : 200, error);
-        } else if (!strcmp(path, "/api/start")) {
+        } else if (!strcmp(path, "/api/start") || !strcmp(path, "/api/stream/start")) {
             char error[200];
             if (atomic_load(&quitting)) reply(fd, 409, "shutting down");
             else if (stream_start(error, sizeof error)) reply(fd, 409, error);
             else reply(fd, 200, NULL);
-        } else if (!strcmp(path, "/api/stop")) {
+        } else if (!strcmp(path, "/api/stop") || !strcmp(path, "/api/stream/stop")) {
             stream_stop();
             reply(fd, 200, NULL);
         } else if (!strcmp(path, "/api/pause")) {

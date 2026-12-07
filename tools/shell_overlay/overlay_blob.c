@@ -104,23 +104,13 @@ static void ov_fmt_uptime(char *dst, size_t max, int64_t sec) {
     ov_cat_2d(dst, max, s);
 }
 
-static void ov_fmt_mbps(char *dst, size_t max, int kbps) {
-    if (kbps < 0) kbps = 0;
-    int tenths = (kbps + 50) / 100;
+static void ov_fmt_tenths(char *dst, size_t max, int tenths, const char *unit) {
+    if (tenths < 0) tenths = 0;
     dst[0] = 0;
     ov_cat_u64(dst, max, (uint64_t)(tenths / 10));
     ov_strcat(dst, max, ".");
     ov_cat_u64(dst, max, (uint64_t)(tenths % 10));
-    ov_strcat(dst, max, " Mbps");
-}
-
-static void ov_fmt_fps(char *dst, size_t max, int fps_x10) {
-    if (fps_x10 < 0) fps_x10 = 0;
-    dst[0] = 0;
-    ov_cat_u64(dst, max, (uint64_t)(fps_x10 / 10));
-    ov_strcat(dst, max, ".");
-    ov_cat_u64(dst, max, (uint64_t)(fps_x10 % 10));
-    ov_strcat(dst, max, " fps");
+    ov_strcat(dst, max, unit);
 }
 
 static int64_t ov_now_ms(struct overlay_args *a) {
@@ -195,7 +185,8 @@ static int json_i64(const char *json, const char *key, int64_t *out) {
     return 1;
 }
 
-static int json_fps_x10(const char *json, const char *key, int *out) {
+/* "59.9" -> 599 */
+static int json_x10(const char *json, const char *key, int *out) {
     const char *v = json_find_value(json, key);
     if (!v || *v < '0' || *v > '9') return 0;
     int whole = 0, frac = 0;
@@ -220,36 +211,34 @@ void overlay_parse_hud_json(struct ov_shared_state *s, const char *json) {
     json_str(json, "state", s->state, sizeof s->state);
     json_str(json, "output", s->output, sizeof s->output);
     json_str(json, "format", s->format, sizeof s->format);
-    json_str(json, "privacy", s->privacy, sizeof s->privacy);
-    json_str(json, "hotkey", s->hotkey, sizeof s->hotkey);
+    json_str(json, "resolution_fps", s->resolution_fps, sizeof s->resolution_fps);
+    json_str(json, "visibility", s->privacy, sizeof s->privacy);
     json_str(json, "hotkey_label", s->hotkey_label, sizeof s->hotkey_label);
-    json_str(json, "broadcast", s->broadcast, sizeof s->broadcast);
+    json_str(json, "watch_url", s->watch_url, sizeof s->watch_url);
     json_str(json, "panel", s->panel, sizeof s->panel);
     json_str(json, "error", s->error, sizeof s->error);
-    if (json_i64(json, "uptime", &num)) s->uptime = num;
-    if (json_i64(json, "width", &num)) s->width = (int)num;
-    if (json_i64(json, "height", &num)) s->height = (int)num;
-    json_fps_x10(json, "fps", &s->fps_x10);
-    if (json_i64(json, "kbps", &num)) s->kbps = (int)num;
-    if (json_i64(json, "dropped", &num)) s->dropped = num;
+    if (json_i64(json, "elapsed_sec", &num)) s->uptime = num;
+    json_x10(json, "fps", &s->fps_x10);
+    json_x10(json, "bitrate_mbps", &s->mbps_x10);
+    if (json_i64(json, "drops", &num)) s->dropped = num;
     if (json_i64(json, "queued", &num)) s->queued = (int)num;
     if (json_i64(json, "queue", &num)) s->queue_max = (int)num;
     if (json_i64(json, "backlog", &num)) s->backlog = (int)num;
     if (json_i64(json, "audio_backlog", &num)) s->audio_backlog = (int)num;
-    if (json_bool(json, "video", &flag)) s->video = flag;
-    if (json_bool(json, "audio", &flag)) s->audio = flag;
+    if (json_bool(json, "vp9_active", &flag)) s->video = flag;
+    if (json_bool(json, "opus_active", &flag)) s->audio = flag;
     if (json_i64(json, "hotkey_mask", &num) && num > 0) s->hotkey_mask = (uint32_t)num;
     if (json_i64(json, "toggle_seq", &num)) {
-        if (!s->toggle_seq_init) {
-            s->toggle_seq_init = 1;
-            s->last_toggle_seq = (int)num;
-        } else if ((int)num != s->last_toggle_seq) {
-            s->last_toggle_seq = (int)num;
+        /* Only a count that went up is a request from the panel. A restarted daemon counts
+         * from zero again, which must not open the menu. */
+        if (s->toggle_seq_init && (int)num > s->last_toggle_seq) {
             s->open = !s->open;
             s->subpanel = OV_SUB_NONE;
             s->confirm_tile = -1;
             s->last_input_ms = 0; /* refreshed on next UI tick */
         }
+        s->toggle_seq_init = 1;
+        s->last_toggle_seq = (int)num;
     }
     s->seq++;
 }
@@ -371,12 +360,6 @@ static void pui_visible(struct mono_ctx *m, void *widget_cls, void *obj, int vis
     }
 }
 
-static void pui_text(struct mono_ctx *m, void *label_cls, void *obj, const char *text) {
-    if (!obj || !text) return;
-    void *s = m->a->mono_string_new(m->domain, text);
-    if (s) pui_set(m, label_cls, obj, "Text", s);
-}
-
 static void pui_append(struct mono_ctx *m, void *widget_cls, void *parent, void *child) {
     if (!parent || !child) return;
     void *argv[1] = {child};
@@ -384,9 +367,9 @@ static void pui_append(struct mono_ctx *m, void *widget_cls, void *parent, void 
 }
 
 static uint32_t gc_track(struct mono_ctx *m, struct ov_ui_widgets *u, void *obj) {
-    if (!obj) return 0;
+    if (!obj || u->handle_count >= OV_MAX_HANDLES) return 0;
     uint32_t h = m->a->mono_gchandle_new(obj, 0);
-    if (h && u->handle_count < OV_MAX_HANDLES) u->handles[u->handle_count++] = h;
+    if (h) u->handles[u->handle_count++] = h;
     return h;
 }
 
@@ -405,87 +388,155 @@ static uint32_t make_panel(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t
     return ph;
 }
 
-static uint32_t make_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
-                           float x, float y, float w, float h, const char *text,
-                           float r, float g, float b, float a) {
-    void *l = pui_new(m, u->label_cls, "Label");
-    if (!l) return 0;
-    uint32_t lh = gc_track(m, u, l);
-    pui_place(m, u->label_cls, gc_get(m, lh), x, y, w, h);
-    pui_text(m, u->label_cls, gc_get(m, lh), text);
-    pui_color(m, u->pui_img, u->label_cls, gc_get(m, lh), "TextColor", r, g, b, a);
-    if (parent_h) pui_append(m, u->widget_cls, gc_get(m, parent_h), gc_get(m, lh));
-    return lh;
-}
-
-static void pui_set_font_size(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t lh, int size) {
-    void *obj = gc_get(m, lh);
-    if (!obj || !u->label_cls) return;
-    /* Try Label.FontSize (int) directly, else mutate Label.Font (UIFont) Size property. */
-    if (pui_set(m, u->label_cls, obj, "FontSize", &size)) return;
-    if (!m->a->mono_property_get_get_method) return;
-    void *prop = 0;
-    for (void *t = u->label_cls; t && !prop; t = m->a->mono_class_get_parent(t))
-        prop = m->a->mono_class_get_property_from_name(t, "Font");
-    void *getter = prop ? m->a->mono_property_get_get_method(prop) : 0;
-    if (!getter) return;
-    void *exc = 0;
-    void *font = m->a->mono_runtime_invoke(getter, obj, 0, &exc);
-    if (!font || exc) return;
-    void *fcls = m->a->mono_object_get_class(font);
-    if (fcls && pui_set(m, fcls, font, "Size", &size))
-        pui_set(m, u->label_cls, obj, "Font", font);
-}
-
-static uint32_t make_label_sz(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
-                              float x, float y, float w, float h, int font_sz, const char *text,
-                              float r, float g, float b, float a) {
-    uint32_t lh = make_label(m, u, parent_h, x, y, w, h, text, r, g, b, a);
-    if (lh && font_sz > 0) pui_set_font_size(m, u, lh, font_sz);
-    return lh;
-}
-
-static void pui_center_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t lh) {
-    if (!lh) return;
-    int center = 1; /* HorizontalAlignment.Center */
-    pui_set(m, u->label_cls, gc_get(m, lh), "HorizontalAlignment", &center);
-}
-
-static uint32_t load_image_asset(struct mono_ctx *m, struct ov_ui_widgets *u, const char *file) {
-    if (!u->imagebox_cls) { ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " !IB"); return 0; }
-    if (!u->imageasset_cls) { ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " !IA"); return 0; }
-    void *ctor = mono_method(m, u->imageasset_cls, ".ctor", 1);
-    if (!ctor) { ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " !IAc"); return 0; }
-    void *obj = m->a->mono_object_new(m->domain, u->imageasset_cls);
-    if (!obj) return 0;
-    uint32_t h = gc_track(m, u, obj);
-    void *s = m->a->mono_string_new(m->domain, file);
-    void *argv[1] = {s};
-    void *exc = 0;
-    m->a->mono_runtime_invoke(ctor, gc_get(m, h), argv, &exc);
-    if (exc) {
-        ov_strcat(m->a->diag_info, sizeof m->a->diag_info, " IA:");
-        ov_strcat(m->a->diag_info, sizeof m->a->diag_info, m->a->mono_class_get_name(m->a->mono_object_get_class(exc)));
+/* An ImageAsset of /user/data/ps5-stream/hud_<name>.png, loaded once. */
+static uint32_t load_asset(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t *slot, const char *name) {
+    if (*slot) return *slot;
+    void *ctor = u->imageasset_cls ? mono_method(m, u->imageasset_cls, ".ctor", 1) : 0;
+    void *obj = ctor ? m->a->mono_object_new(m->domain, u->imageasset_cls) : 0;
+    uint32_t h = obj ? m->a->mono_gchandle_new(obj, 0) : 0;
+    if (!h) { ov_fail(m->a, "cannot make", "ImageAsset"); return 0; }
+    char file[64];
+    ov_strcpy(file, sizeof file, "/user/data/ps5-stream/hud_");
+    ov_strcat(file, sizeof file, name);
+    ov_strcat(file, sizeof file, ".png");
+    void *argv[1] = {m->a->mono_string_new(m->domain, file)};
+    if (!mono_invoke(m, ctor, gc_get(m, h), argv, 0, "ImageAsset")) {
+        m->a->mono_gchandle_free(h);
         return 0;
     }
-    return h;
+    return *slot = h;
+}
+
+static uint32_t asset(struct mono_ctx *m, struct ov_ui_widgets *u, int which) {
+    static const char NAMES[OV_ASSETS][12] = {
+        "bg", "card_idle", "card_sel", "card_conf", "card_quit",
+        "ico_stop", "ico_play", "ico_pause", "ico_lock", "ico_qr", "ico_stat", "ico_power",
+        "dot_green", "dot_amber", "dot_red", "dot_gray", "yt_dash", "yt_rtmp", "banner", "sub"};
+    return load_asset(m, u, &u->asset[which], NAMES[which]);
+}
+
+static uint32_t glyph_asset(struct mono_ctx *m, struct ov_ui_widgets *u, int face, int glyph) {
+    char name[16];
+    ov_strcpy(name, sizeof name, "g");
+    ov_cat_u64(name, sizeof name, (uint64_t)face);
+    ov_strcat(name, sizeof name, "_");
+    ov_cat_u64(name, sizeof name, (uint64_t)glyph);
+    return load_asset(m, u, &u->glyph_asset[face][glyph], name);
+}
+
+static void free_assets(struct mono_ctx *m, struct ov_ui_widgets *u) {
+    for (int i = 0; i < OV_ASSETS; i++) {
+        if (u->asset[i]) m->a->mono_gchandle_free(u->asset[i]);
+        u->asset[i] = 0;
+    }
+    for (int f = 0; f < HUD_LIVE_FACES; f++)
+        for (int g = 0; g < HUD_GLYPHS; g++) {
+            if (u->glyph_asset[f][g]) m->a->mono_gchandle_free(u->glyph_asset[f][g]);
+            u->glyph_asset[f][g] = 0;
+        }
 }
 
 static void pui_set_image(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t box_h, uint32_t asset_h) {
-    if (!box_h || !asset_h || !u->imagebox_cls) return;
+    if (!box_h || !asset_h) return;
     pui_set(m, u->imagebox_cls, gc_get(m, box_h), "Image", gc_get(m, asset_h));
 }
 
 static uint32_t make_imagebox(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
                               float x, float y, float w, float h, uint32_t asset_h) {
-    if (!u->imagebox_cls || !asset_h) return 0;
     void *ib = pui_new(m, u->imagebox_cls, "ImageBox");
     if (!ib) return 0;
     uint32_t ibh = gc_track(m, u, ib);
+    if (!ibh) return 0;
     pui_place(m, u->imagebox_cls, gc_get(m, ibh), x, y, w, h);
     pui_set_image(m, u, ibh, asset_h);
     if (parent_h) pui_append(m, u->widget_cls, gc_get(m, parent_h), gc_get(m, ibh));
     return ibh;
+}
+
+/* ---------- text: our own glyphs, so that widths are known and nothing is cut off ---------- */
+/* The next character of a UTF-8 string as a glyph number. */
+static int next_glyph(const char **p) {
+    const uint8_t *s = (const uint8_t *)*p;
+    if (s[0] < 0x80) {
+        *p += 1;
+        return s[0] >= 32 && s[0] < 127 ? s[0] - 32 : 0;
+    }
+    int n = 1;
+    while ((s[n] & 0xc0) == 0x80) n++;
+    *p += n;
+    if (n == 3 && s[0] == 0xe2) { /* the hotkey arrows */
+        if (s[1] == 0x96 && s[2] == 0xb6) return HUD_GLYPH_ARROW;
+        if (s[1] == 0x97 && s[2] == 0x80) return HUD_GLYPH_ARROW + 1;
+        if (s[1] == 0x96 && s[2] == 0xb2) return HUD_GLYPH_ARROW + 2;
+        if (s[1] == 0x96 && s[2] == 0xbc) return HUD_GLYPH_ARROW + 3;
+    }
+    return '?' - 32;
+}
+
+/* Shows text in the run `id`: left edge (or centre) at x, centred on the line mid. Text
+ * wider than max_w ends in two dots. */
+static void run_text(struct mono_ctx *m, struct ov_ui_widgets *u, int id, uint32_t layer, int face,
+                     int x, int mid, int centre, int max_w, const char *text) {
+    static const uint8_t ADV[HUD_LIVE_FACES][HUD_GLYPHS] = HUD_ADVANCES;
+    static const uint8_t WIDTH[HUD_LIVE_FACES][HUD_GLYPHS] = HUD_WIDTHS;
+    struct ov_run *r = &u->runs[id];
+    int height = face == HUD_FACE_STATUS ? HUD_H_STATUS : face == HUD_FACE_BODY ? HUD_H_BODY : HUD_H_SMALL;
+    uint8_t glyphs[OV_RUN_MAX];
+    int n = 0, q = 0, cut = 0;
+    const char *p = text;
+    while (*p) {
+        int g = next_glyph(&p);
+        if (n >= OV_RUN_MAX || q + ADV[face][g] > max_w * 4) { cut = 1; break; }
+        glyphs[n++] = (uint8_t)g;
+        q += ADV[face][g];
+    }
+    if (cut) {
+        int dot = '.' - 32;
+        while (n && (n + 2 > OV_RUN_MAX || q + 2 * ADV[face][dot] > max_w * 4)) q -= ADV[face][glyphs[--n]];
+        for (int i = 0; i < 2; i++) { glyphs[n++] = (uint8_t)dot; q += ADV[face][dot]; }
+    }
+    int left = centre ? x - (q + 2) / 8 : x;
+    int top = mid - height / 2;
+    if (top != r->top) { /* a title moves between its one-line and two-line places */
+        float fy = (float)top;
+        for (int i = 0; i < r->made; i++) pui_set(m, u->imagebox_cls, gc_get(m, r->box[i]), "Y", &fy);
+        r->top = top;
+    }
+    int pen = 0;
+    for (int i = 0; i < n; i++) {
+        int g = glyphs[i];
+        int gx = left + (pen + 2) / 4 - HUD_GLYPH_PAD;
+        pen += ADV[face][g];
+        int want = g ? g + 1 : 0; /* a space needs no picture */
+        if (i >= r->made) {
+            r->box[i] = make_imagebox(m, u, layer, (float)gx, (float)top, (float)WIDTH[face][g],
+                                      (float)height, 0);
+            if (!r->box[i]) return;
+            r->glyph[i] = 0;
+            r->x[i] = (int16_t)gx;
+            r->made = i + 1;
+            if (!want) pui_visible(m, u->widget_cls, gc_get(m, r->box[i]), 0);
+        }
+        if (want && want != r->glyph[i]) {
+            float fx = (float)gx, w = (float)WIDTH[face][g];
+            pui_set(m, u->imagebox_cls, gc_get(m, r->box[i]), "X", &fx);
+            pui_set(m, u->imagebox_cls, gc_get(m, r->box[i]), "Width", &w);
+            pui_set_image(m, u, r->box[i], glyph_asset(m, u, face, g));
+            pui_visible(m, u->widget_cls, gc_get(m, r->box[i]), 1);
+            r->x[i] = (int16_t)gx;
+        } else if (want && gx != r->x[i]) {
+            float fx = (float)gx;
+            pui_set(m, u->imagebox_cls, gc_get(m, r->box[i]), "X", &fx);
+            r->x[i] = (int16_t)gx;
+        } else if (!want && r->glyph[i]) {
+            pui_visible(m, u->widget_cls, gc_get(m, r->box[i]), 0);
+        }
+        r->glyph[i] = (uint8_t)want;
+    }
+    for (int i = n; i < r->made; i++) {
+        if (r->glyph[i]) pui_visible(m, u->widget_cls, gc_get(m, r->box[i]), 0);
+        r->glyph[i] = 0;
+    }
 }
 
 /* Reflects Widget removal methods and PUI.Application.Update signature once at startup. */
@@ -501,12 +552,11 @@ static int reflect_shell_ui(struct mono_ctx *m) {
     u->scene_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "Scene");
     u->widget_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "Widget");
     u->panel_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "Panel");
-    u->label_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "Label");
     u->imagebox_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "ImageBox");
     u->imageasset_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI", "ImageAsset");
     if (!u->imageasset_cls)
         u->imageasset_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.UI2", "ImageAsset");
-    if (!u->layers_cls || !u->scene_cls || !u->widget_cls || !u->panel_cls || !u->label_cls) {
+    if (!u->layers_cls || !u->scene_cls || !u->widget_cls || !u->panel_cls || !u->imagebox_cls) {
         ov_fail(m->a, "PUI class not found", 0);
         return 0;
     }
@@ -566,8 +616,6 @@ static int reflect_shell_ui(struct mono_ctx *m) {
     ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "Width") ? "W" : "-");
     ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "Height") ? "H" : "-");
     ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->panel_cls, "BackgroundColor") ? "B" : "-");
-    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->label_cls, "Text") ? "T" : "-");
-    ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->label_cls, "TextColor") ? "C" : "-");
     ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->widget_cls, "Visible") ? "V" : "-");
     ov_strcat(m->a->diag_info, sizeof m->a->diag_info, pui_has_prop(m, u->widget_cls, "Alpha") ? "A" : "-");
     return 1;
@@ -637,6 +685,7 @@ static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
     u->handle_count = 0;
     u->root_panel = 0;
     u->scene_root = 0;
+    ov_zero(u->runs, sizeof u->runs);
     u->built = 0;
     u->visible = 0;
 }
@@ -677,122 +726,36 @@ static int build_ui_tree(struct mono_ctx *m) {
         return 0;
 
     u->scene_root = gc_track(m, u, root);
-    /* Full-screen transparent overlay root container (HUD elements inside are scaled to 75%). */
+    /* Nothing is shown before the root is appended to the scene, in paint_ui. */
     u->root_panel = make_panel(m, u, 0, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
     if (!u->root_panel) return 0;
+    if (!asset(m, u, OV_A_BG) || !asset(m, u, OV_A_CARD_IDLE) || !asset(m, u, OV_A_CARD_SEL)) return 0;
+    make_imagebox(m, u, u->root_panel, BG_X, BG_Y, BG_W, BG_H, asset(m, u, OV_A_BG));
 
-    /* Try loading anti-aliased rounded glass PNG assets from /user/data/ps5-stream/. */
-    uint32_t bg_asset = load_image_asset(m, u, "/user/data/ps5-stream/hud_bg.png");
-    u->img_card_idle = load_image_asset(m, u, "/user/data/ps5-stream/hud_card_idle.png");
-    u->img_card_sel  = load_image_asset(m, u, "/user/data/ps5-stream/hud_card_sel.png");
-    u->img_card_conf = load_image_asset(m, u, "/user/data/ps5-stream/hud_card_conf.png");
-    u->img_ico_stop  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_stop.png");
-    u->img_ico_play  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_play.png");
-    u->img_ico_pause = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_pause.png");
-    u->img_dot_green = load_image_asset(m, u, "/user/data/ps5-stream/hud_dot_green.png");
-    u->img_dot_amber = load_image_asset(m, u, "/user/data/ps5-stream/hud_dot_amber.png");
-    u->img_dot_red   = load_image_asset(m, u, "/user/data/ps5-stream/hud_dot_red.png");
-    u->img_dot_gray  = load_image_asset(m, u, "/user/data/ps5-stream/hud_dot_gray.png");
-    u->use_images = (bg_asset && u->img_card_idle && u->img_card_sel && u->img_dot_green) ? 1 : 0;
+    /* Layers keep the draw order whenever glyphs are added later. */
+    u->main_layer = make_panel(m, u, u->root_panel, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
+    u->sub_layer = make_panel(m, u, u->root_panel, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
+    u->banner_layer = make_panel(m, u, u->root_panel, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
 
-    if (u->use_images) {
-        /* 75% (-25%) centered geometry in 1920x1080 space: bg = 1146x488 at (387, 240). */
-#define SX(x) (387.0f + ((float)(x) - 196.0f) * 0.75f)
-#define SY(y) (240.0f + ((float)(y) - 156.0f) * 0.75f)
-#define SW(w) ((float)(w) * 0.75f)
-        make_imagebox(m, u, u->root_panel, SX(196), SY(156), SW(1528), SW(650), bg_asset);
-
-        /* Top bar labels (compact 22px font) */
-        make_label_sz(m, u, u->root_panel, SX(296), SY(198), 140, 34, 22, "Prospero", 1.0f, 1.0f, 1.0f, 1.0f);
-        make_label_sz(m, u, u->root_panel, SX(438), SY(198), 75, 34, 22, "Cast", 0.25f, 0.78f, 1.0f, 1.0f);
-        u->status_dot = make_imagebox(m, u, u->root_panel, SX(562), SY(204), SW(22), SW(22), u->img_dot_gray);
-        u->status_label = make_label_sz(m, u, u->root_panel, SX(594), SY(198), 125, 34, 22, "READY", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->format_label = make_label_sz(m, u, u->root_panel, SX(754), SY(198), 220, 34, 22, "VP9 1080p60", 0.85f, 0.90f, 0.98f, 1.0f);
-        u->timer_label = make_label_sz(m, u, u->root_panel, SX(1506), SY(198), 145, 34, 22, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
-
-        /* 2. 6 Rounded Interactive Cards with crisp vector icons */
-        uint32_t ico_lock  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_lock.png");
-        uint32_t ico_qr    = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_qr.png");
-        uint32_t ico_stat  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_stat.png");
-        uint32_t ico_power = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_power.png");
-        uint32_t init_icons[OV_TILES] = {u->img_ico_play, u->img_ico_pause, ico_lock, ico_qr, ico_stat, ico_power};
-        static const char TITLES[OV_TILES][16] = {"Go Live", "Pause", "Private", "Link / QR", "Telemetry", "Quit ELF"};
-
-        for (int i = 0; i < OV_TILES; i++) {
-            float cx = 240.0f + (float)i * 242.0f;
-            u->tile_bg[i] = make_imagebox(m, u, u->root_panel, SX(cx - 10.0f), SY(304.0f), SW(236.0f), SW(230.0f), u->img_card_idle);
-            u->tile_border[i] = 0;
-            u->tile_icon[i] = make_imagebox(m, u, u->root_panel, SX(cx + 68.0f), SY(336.0f), SW(80.0f), SW(80.0f), init_icons[i]);
-            u->tile_title[i] = make_label_sz(m, u, u->root_panel, SX(cx + 2.0f), SY(436.0f), SW(212.0f), 38.0f, 22, TITLES[i], 0.96f, 0.98f, 1.0f, 1.0f);
-            pui_center_label(m, u, u->tile_title[i]);
-            u->tile_sub[i] = make_label_sz(m, u, u->root_panel, SX(cx + 2.0f), SY(480.0f), SW(212.0f), 26.0f, 17, "", 0.98f, 0.85f, 0.45f, 1.0f);
-            pui_center_label(m, u, u->tile_sub[i]);
-        }
-
-        /* 3. Confirmation / Feedback Banner */
-        u->banner_panel = make_panel(m, u, u->root_panel, SX(260), SY(558), SW(1400), SW(42), 0.16f, 0.28f, 0.56f, 0.92f);
-        u->banner_label = make_label_sz(m, u, u->banner_panel, 16, 4, SW(1360), 28, 20, "", 1.0f, 0.95f, 0.72f, 1.0f);
-        pui_center_label(m, u, u->banner_label);
-        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
-
-        /* 4. Bottom Status Bar labels & circular dots */
-        u->output_label = make_label_sz(m, u, u->root_panel, SX(334), SY(616), 215, 34, 21, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
-        u->bitrate_label = make_label_sz(m, u, u->root_panel, SX(702), SY(596), 175, 28, 20, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->drops_label = make_label_sz(m, u, u->root_panel, SX(702), SY(634), 175, 26, 18, "0 Drops", 0.68f, 0.76f, 0.88f, 1.0f);
-        make_label_sz(m, u, u->root_panel, SX(1032), SY(616), 150, 34, 21, "VP9 Ring", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->vp9_dot = make_imagebox(m, u, u->root_panel, SX(1214), SY(622), SW(22), SW(22), u->img_dot_gray);
-        make_label_sz(m, u, u->root_panel, SX(1372), SY(616), 160, 34, 21, "Opus 48k", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->opus_dot = make_imagebox(m, u, u->root_panel, SX(1558), SY(622), SW(22), SW(22), u->img_dot_gray);
-
-        /* 5. Bottom Hints text aligned with X / O circles in wider hud_bg.png */
-        u->hints_label = make_label_sz(m, u, u->root_panel, SX(512), SY(735), 740, 32, 19,
-                                       "Select         Back     |   Hold L1+R1+Touchpad (2s) Hide",
-                                       0.88f, 0.92f, 0.98f, 1.0f);
-#undef SX
-#undef SY
-#undef SW
-    } else {
-        /* Fallback Panel-only layout (used in host unit tests without PNG files). */
-        uint32_t top_left = make_panel(m, u, u->root_panel, 220, 176, 820, 76, 0.06f, 0.08f, 0.16f, 0.92f);
-        make_label(m, u, top_left, 24, 18, 240, 40, "ProsperoCast", 1.0f, 1.0f, 1.0f, 1.0f);
-        u->status_dot = make_panel(m, u, top_left, 332, 29, 18, 18, 0.45f, 0.55f, 0.70f, 1.0f);
-        u->status_label = make_label(m, u, top_left, 362, 18, 160, 40, "READY", 0.95f, 0.97f, 1.0f, 1.0f);
-        u->format_label = make_label(m, u, top_left, 540, 18, 260, 40, "VP9 1080p60", 0.80f, 0.86f, 0.95f, 1.0f);
-        uint32_t top_right = make_panel(m, u, u->root_panel, 1440, 176, 260, 76, 0.06f, 0.08f, 0.16f, 0.92f);
-        u->timer_label = make_label(m, u, top_right, 36, 18, 190, 40, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
-        uint32_t deck_frame = make_panel(m, u, u->root_panel, 216, 282, 1488, 276, 0.28f, 0.46f, 0.96f, 0.85f);
-        uint32_t deck = make_panel(m, u, deck_frame, 4, 4, 1480, 268, 0.05f, 0.08f, 0.17f, 0.90f);
-        static const char TITLES[OV_TILES][16] = {"Go Live", "Pause Stream", "Private", "Link / QR", "Telemetry", "Quit ELF"};
-        for (int i = 0; i < OV_TILES; i++) {
-            float tx = 24.0f + (float)i * 242.0f;
-            u->tile_border[i] = make_panel(m, u, deck, tx, 26, 222, 216, 0.16f, 0.22f, 0.36f, 0.70f);
-            u->tile_bg[i] = make_panel(m, u, u->tile_border[i], 3, 3, 216, 210, 0.09f, 0.12f, 0.22f, 0.92f);
-            u->tile_icon[i] = make_label(m, u, u->tile_bg[i], 16, 28, 184, 52, "", 0.85f, 0.92f, 1.0f, 1.0f);
-            u->tile_title[i] = make_label(m, u, u->tile_bg[i], 8, 108, 200, 44, TITLES[i], 0.95f, 0.97f, 1.0f, 1.0f);
-            u->tile_sub[i] = make_label(m, u, u->tile_bg[i], 8, 156, 200, 34, "", 0.65f, 0.78f, 0.95f, 1.0f);
-        }
-        u->banner_panel = make_panel(m, u, u->root_panel, 220, 566, 1480, 48, 0.14f, 0.26f, 0.52f, 0.94f);
-        u->banner_label = make_label(m, u, u->banner_panel, 24, 8, 1432, 32, "", 1.0f, 0.95f, 0.70f, 1.0f);
-        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
-        uint32_t bot = make_panel(m, u, u->root_panel, 220, 622, 1480, 88, 0.06f, 0.08f, 0.16f, 0.92f);
-        u->output_label = make_label(m, u, bot, 98, 24, 260, 40, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
-        u->bitrate_label = make_label(m, u, bot, 410, 12, 240, 32, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->drops_label = make_label(m, u, bot, 410, 46, 240, 30, "0 Drops", 0.68f, 0.75f, 0.86f, 1.0f);
-        make_label(m, u, bot, 790, 24, 180, 40, "VP9 Ring", 0.92f, 0.96f, 1.0f, 1.0f);
-        u->vp9_dot = make_panel(m, u, bot, 976, 35, 18, 18, 0.45f, 0.50f, 0.58f, 1.0f);
-        make_label(m, u, bot, 1140, 24, 180, 40, "Opus 48k", 0.92f, 0.96f, 1.0f, 1.0f);
-        u->opus_dot = make_panel(m, u, bot, 1326, 35, 18, 18, 0.45f, 0.50f, 0.58f, 1.0f);
-        uint32_t hints = make_panel(m, u, u->root_panel, 360, 734, 1200, 56, 0.05f, 0.07f, 0.13f, 0.90f);
-        u->hints_label = make_label(m, u, hints, 24, 10, 1152, 36, "Select | Back | Hide", 0.84f, 0.89f, 0.96f, 1.0f);
+    u->status_dot = make_imagebox(m, u, u->main_layer, STATUS_DOT_X, TOP_MID - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE,
+                                  asset(m, u, OV_A_GRAY));
+    u->output_image = make_imagebox(m, u, u->main_layer, YT_TEXT_X, BAR_MID - HUD_H_BRAND / 2,
+                                    HUD_W_YOUTUBE + HUD_W_DASH + 4, HUD_H_BRAND, asset(m, u, OV_A_YT_DASH));
+    u->vp9_dot = make_imagebox(m, u, u->main_layer, VIDEO_DOT_X, BAR_MID - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE,
+                               asset(m, u, OV_A_GRAY));
+    u->opus_dot = make_imagebox(m, u, u->main_layer, AUDIO_DOT_X, BAR_MID - DOT_SIZE / 2, DOT_SIZE, DOT_SIZE,
+                                asset(m, u, OV_A_GRAY));
+    for (int i = 0; i < OV_TILES; i++) {
+        u->tile_bg[i] = make_imagebox(m, u, u->main_layer, (float)(TILE_X(i) - TILE_GLOW),
+                                      (float)(TILE_Y - TILE_GLOW), TILE_W + 2 * TILE_GLOW, TILE_H + 2 * TILE_GLOW,
+                                      asset(m, u, OV_A_CARD_IDLE));
+        u->tile_icon[i] = make_imagebox(m, u, u->main_layer, (float)(TILE_X(i) + (TILE_W - ICON_SIZE) / 2),
+                                        TILE_ICON_Y, ICON_SIZE, ICON_SIZE, asset(m, u, OV_A_PLAY + (i > 0)));
     }
-
-    /* 6. Subpanel overlay (Link / QR or Telemetry), scaled to 75%, hidden by default. */
-    u->sub_panel = make_panel(m, u, u->root_panel, 450, 345, 1020, 195, 0.05f, 0.08f, 0.18f, 0.97f);
-    u->sub_title = make_label_sz(m, u, u->sub_panel, 24, 14, 972, 34, 22, "", 0.35f, 0.80f, 1.0f, 1.0f);
-    for (int i = 0; i < 5; i++)
-        u->sub_lines[i] = make_label_sz(m, u, u->sub_panel, 24, 54.0f + (float)i * 26.0f, 972, 26, 19, "",
-                                        0.92f, 0.95f, 1.0f, 1.0f);
-    pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 0);
+    make_imagebox(m, u, u->sub_layer, DECK_X, SUB_Y, DECK_W, SUB_H, asset(m, u, OV_A_SUB));
+    pui_visible(m, u->widget_cls, gc_get(m, u->sub_layer), 0);
+    make_imagebox(m, u, u->banner_layer, DECK_X, BANNER_Y, DECK_W, BANNER_H, asset(m, u, OV_A_BANNER));
+    pui_visible(m, u->widget_cls, gc_get(m, u->banner_layer), 0);
 
     u->built = 1;
     u->visible = 0;
@@ -800,183 +763,176 @@ static int build_ui_tree(struct mono_ctx *m) {
 }
 
 /* ---------- UI Refresh (runs strictly on SceShellUIMain inside Update hook) ---------- */
+static int is_streaming(const struct ov_shared_state *s) {
+    return s->daemon_online && (ov_streq(s->state, "LIVE") || ov_streq(s->state, "PAUSED") ||
+                                ov_streq(s->state, "WAIT"));
+}
+
+static void sub_line(struct mono_ctx *m, struct ov_ui_widgets *u, int line, const char *text) {
+    run_text(m, u, OV_T_SUB_LINE + line, u->sub_layer, line == SUB_LINES - 1 ? HUD_FACE_SMALL : HUD_FACE_BODY,
+             SUB_TEXT_X, SUB_LINE_Y(line), 0, SUB_TEXT_W, text);
+}
+
+static void paint_subpanel(struct mono_ctx *m, struct ov_ui_widgets *u, const struct ov_shared_state *s,
+                           const char *visibility) {
+    char buf[256], part[32];
+    if (s->subpanel == OV_SUB_NONE) {
+        pui_visible(m, u->widget_cls, gc_get(m, u->sub_layer), 0);
+        return;
+    }
+    run_text(m, u, OV_T_SUB_TITLE, u->sub_layer, HUD_FACE_STATUS, SUB_TEXT_X, SUB_TITLE_Y + HUD_H_STATUS / 2, 0,
+             SUB_TEXT_W, s->subpanel == OV_SUB_LINK ? "Link / QR" : "Telemetry");
+    if (s->subpanel == OV_SUB_LINK) {
+        ov_strcpy(buf, sizeof buf, "YouTube:  ");
+        ov_strcat(buf, sizeof buf, s->watch_url[0] ? s->watch_url : "no active broadcast");
+        sub_line(m, u, 0, buf);
+        ov_strcpy(buf, sizeof buf, "Web panel:  ");
+        ov_strcat(buf, sizeof buf, s->panel[0] ? s->panel : "no network address");
+        sub_line(m, u, 1, buf);
+        ov_strcpy(buf, sizeof buf, "Visibility:  ");
+        ov_strcat(buf, sizeof buf, visibility);
+        sub_line(m, u, 2, buf);
+        sub_line(m, u, 3, "Open the web panel on a phone to see the QR code.");
+        sub_line(m, u, 4, "");
+    } else {
+        ov_strcpy(buf, sizeof buf, "State:  ");
+        ov_strcat(buf, sizeof buf, s->daemon_online ? s->state : "OFFLINE");
+        ov_strcat(buf, sizeof buf, "    Bitrate:  ");
+        ov_fmt_tenths(part, sizeof part, s->mbps_x10, " Mbps");
+        ov_strcat(buf, sizeof buf, part);
+        ov_strcat(buf, sizeof buf, "    Capture:  ");
+        ov_fmt_tenths(part, sizeof part, s->fps_x10, " fps");
+        ov_strcat(buf, sizeof buf, part);
+        sub_line(m, u, 0, buf);
+        ov_strcpy(buf, sizeof buf, "VP9 Ring:  ");
+        ov_strcat(buf, sizeof buf, s->video ? "active" : "idle");
+        ov_strcat(buf, sizeof buf, ", backlog ");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->backlog > 0 ? s->backlog : 0));
+        ov_strcat(buf, sizeof buf, "    Opus 48k:  ");
+        ov_strcat(buf, sizeof buf, s->audio ? "active" : "idle");
+        ov_strcat(buf, sizeof buf, ", backlog ");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->audio_backlog > 0 ? s->audio_backlog : 0));
+        sub_line(m, u, 1, buf);
+        ov_strcpy(buf, sizeof buf, "DASH queue:  ");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queued > 0 ? s->queued : 0));
+        ov_strcat(buf, sizeof buf, " / ");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queue_max > 0 ? s->queue_max : 6));
+        ov_strcat(buf, sizeof buf, "    Drops:  ");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->dropped > 0 ? s->dropped : 0));
+        sub_line(m, u, 2, buf);
+        /* A long error takes two lines. */
+        ov_strcpy(buf, sizeof buf, "Last error:  ");
+        ov_strcat(buf, sizeof buf, s->error[0] ? s->error : "none");
+        size_t n = ov_strlen(buf), at = n;
+        if (n > 72)
+            for (at = 72; at > 40 && buf[at] != ' '; at--) {}
+        char rest[256];
+        ov_strcpy(rest, sizeof rest, at < n ? buf + at + (buf[at] == ' ') : "");
+        buf[at] = 0;
+        sub_line(m, u, 3, buf);
+        sub_line(m, u, 4, rest);
+    }
+    sub_line(m, u, 5, "Press O to return");
+    pui_visible(m, u->widget_cls, gc_get(m, u->sub_layer), 1);
+}
+
 static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_t now_ms) {
     struct ov_ui_widgets *u = &m->a->ui;
     if (!s->open) {
         if (u->built) detach_root_widget(m, u);
         return;
     }
-    if (!u->built && !build_ui_tree(m)) return;
-    if (!u->visible) {
-        pui_append(m, u->widget_cls, gc_get(m, u->scene_root), gc_get(m, u->root_panel));
-        u->visible = 1;
+    if (!u->built && !build_ui_tree(m)) {
+        detach_root_widget(m, u); /* try again from nothing at the next paint */
+        return;
     }
 
-    int is_live = ov_streq(s->state, "live");
-    int is_paused = ov_streq(s->state, "paused");
-    int is_error = ov_streq(s->state, "error");
-    int is_active = s->daemon_online && (is_live || is_paused || ov_streq(s->state, "connecting") || ov_streq(s->state, "waiting"));
+    int is_paused = s->daemon_online && ov_streq(s->state, "PAUSED");
+    int active = is_streaming(s);
+    char buf[256];
 
-    /* Status badge & dot */
-    uint32_t dot_asset = u->img_dot_gray;
-    const char *st_text = "READY";
-    float dr = 0.45f, dg = 0.56f, db = 0.72f;
-    if (!s->daemon_online) { dot_asset = u->img_dot_red; st_text = "OFFLINE"; dr = 0.92f; dg = 0.25f; db = 0.25f; }
-    else if (is_live) { dot_asset = u->img_dot_green; st_text = "LIVE"; dr = 0.13f; dg = 0.90f; db = 0.42f; }
-    else if (is_paused) { dot_asset = u->img_dot_amber; st_text = "PAUSED"; dr = 0.96f; dg = 0.62f; db = 0.05f; }
-    else if (is_error) { dot_asset = u->img_dot_red; st_text = "ERROR"; dr = 0.94f; dg = 0.26f; db = 0.26f; }
-    else if (is_active) { dot_asset = u->img_dot_amber; st_text = "WAIT"; dr = 0.30f; dg = 0.70f; db = 1.0f; }
-    if (u->use_images) pui_set_image(m, u, u->status_dot, dot_asset);
-    else pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", dr, dg, db, 1.0f);
-    pui_text(m, u->label_cls, gc_get(m, u->status_label), st_text);
-
-    pui_text(m, u->label_cls, gc_get(m, u->format_label), s->format[0] ? s->format : "VP9 1080p60");
-
-    char buf[160];
+    /* Top bar */
+    const char *state = s->daemon_online ? s->state : "OFFLINE";
+    int dot = !s->daemon_online || ov_streq(state, "ERROR") ? OV_A_RED
+            : ov_streq(state, "LIVE") ? OV_A_GREEN
+            : ov_streq(state, "PAUSED") || ov_streq(state, "WAIT") ? OV_A_AMBER : OV_A_GRAY;
+    pui_set_image(m, u, u->status_dot, asset(m, u, dot));
+    run_text(m, u, OV_T_STATUS, u->main_layer, HUD_FACE_STATUS, STATUS_X, TOP_MID, 0, TOP_DIV2 - STATUS_X - 6, state);
+    run_text(m, u, OV_T_FORMAT, u->main_layer, HUD_FACE_STATUS, FORMAT_X, TOP_MID, 0,
+             TOP_X + TOP_W - FORMAT_X - 12, s->format);
     ov_fmt_uptime(buf, sizeof buf, s->uptime);
-    pui_text(m, u->label_cls, gc_get(m, u->timer_label), buf);
+    run_text(m, u, OV_T_TIMER, u->main_layer, HUD_FACE_STATUS, TIMER_TEXT_X, TOP_MID, 0,
+             TIMER_X + TIMER_W - TIMER_TEXT_X - 8, buf);
 
-    /* 6 Tiles */
-    const char *vis_name = ov_streq(s->privacy, "public") ? "Public"
-                         : ov_streq(s->privacy, "unlisted") ? "Unlisted" : "Private";
-    const char *tile_titles[OV_TILES] = {
-        is_active ? "Stop" : "Go Live",
-        is_paused ? "Resume" : "Pause",
-        vis_name,
-        "Link / QR",
-        "Telemetry",
-        "Quit ELF"
-    };
-
+    /* 6 tiles */
+    const char *visibility = ov_streq(s->privacy, "public") ? "Public"
+                           : ov_streq(s->privacy, "unlisted") ? "Unlisted" : "Private";
     for (int i = 0; i < OV_TILES; i++) {
-        int sel = (i == s->selected);
-        int conf = (i == s->confirm_tile && now_ms < s->confirm_until_ms);
-        if (u->use_images) {
-            pui_set_image(m, u, u->tile_bg[i], conf ? u->img_card_conf : sel ? u->img_card_sel : u->img_card_idle);
-            if (i == OV_TILE_GO) pui_set_image(m, u, u->tile_icon[i], is_active ? u->img_ico_stop : u->img_ico_play);
-            else if (i == OV_TILE_PAUSE) pui_set_image(m, u, u->tile_icon[i], is_paused ? u->img_ico_play : u->img_ico_pause);
-        } else {
-            if (conf) {
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.98f, 0.68f, 0.14f, 1.0f);
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.34f, 0.22f, 0.06f, 0.95f);
-            } else if (sel) {
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.22f, 0.62f, 1.0f, 1.0f);
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.10f, 0.28f, 0.64f, 0.95f);
-            } else {
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.16f, 0.22f, 0.36f, 0.65f);
-                pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.09f, 0.12f, 0.22f, 0.90f);
-            }
-        }
-        pui_text(m, u->label_cls, gc_get(m, u->tile_title[i]), tile_titles[i]);
-        pui_text(m, u->label_cls, gc_get(m, u->tile_sub[i]), conf ? "Press X again" : "");
+        int confirm = (i == s->confirm_tile && now_ms < s->confirm_until_ms);
+        int card = confirm ? OV_A_CARD_CONF : i == s->selected ? OV_A_CARD_SEL
+                 : i == OV_TILE_QUIT ? OV_A_CARD_QUIT : OV_A_CARD_IDLE;
+        int icon = i == OV_TILE_GO ? (active ? OV_A_STOP : OV_A_PLAY)
+                 : i == OV_TILE_PAUSE ? (is_paused ? OV_A_PLAY : OV_A_PAUSE)
+                 : i == OV_TILE_VISIBILITY ? OV_A_LOCK
+                 : i == OV_TILE_LINK ? OV_A_QR : i == OV_TILE_TELEMETRY ? OV_A_STAT : OV_A_POWER;
+        pui_set_image(m, u, u->tile_bg[i], asset(m, u, card));
+        pui_set_image(m, u, u->tile_icon[i], asset(m, u, icon));
+        const char *one = i == OV_TILE_GO ? (active ? "Stop" : "Go Live")
+                        : i == OV_TILE_PAUSE ? (is_paused ? "Resume" : "Pause")
+                        : i == OV_TILE_VISIBILITY ? visibility
+                        : i == OV_TILE_LINK ? "Link / QR" : i == OV_TILE_TELEMETRY ? "Telemetry" : "Quit ELF";
+        const char *two = (i == OV_TILE_GO && active) || (i == OV_TILE_PAUSE && !is_paused) ? "Stream" : "";
+        int centre = TILE_X(i) + TILE_W / 2;
+        run_text(m, u, OV_T_TILE + 2 * i, u->main_layer, HUD_FACE_BODY, centre,
+                 *two ? TILE_LINE_1 : TILE_ONE_LINE, 1, TILE_W - 12, one);
+        run_text(m, u, OV_T_TILE + 2 * i + 1, u->main_layer, HUD_FACE_BODY, centre, TILE_LINE_2, 1, TILE_W - 12, two);
     }
 
-    /* Confirmation / feedback banner */
-    if (s->confirm_tile >= 0 && now_ms < s->confirm_until_ms) {
-        int rem = (int)((s->confirm_until_ms - now_ms + 999) / 1000);
-        ov_strcpy(buf, sizeof buf, "Press X again to confirm ");
-        ov_strcat(buf, sizeof buf, tile_titles[s->confirm_tile]);
-        ov_strcat(buf, sizeof buf, " (");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(rem > 0 ? rem : 1));
-        ov_strcat(buf, sizeof buf, "s)  |  O Cancel");
-        pui_text(m, u->label_cls, gc_get(m, u->banner_label), buf);
-        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 1);
-    } else if (s->note[0] && now_ms < s->note_until_ms) {
-        pui_text(m, u->label_cls, gc_get(m, u->banner_label), s->note);
-        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 1);
-    } else {
-        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
-    }
-
-    /* Bottom status bar */
-    pui_text(m, u->label_cls, gc_get(m, u->output_label), ov_streq(s->output, "rtmp") ? "YouTube RTMP" : "YouTube DASH");
-    ov_fmt_mbps(buf, sizeof buf, s->kbps);
-    pui_text(m, u->label_cls, gc_get(m, u->bitrate_label), buf);
-
+    /* Status bar */
+    int rtmp = ov_streq(s->output, "rtmp");
+    float width = (float)(HUD_W_YOUTUBE + (rtmp ? HUD_W_RTMP : HUD_W_DASH) + 4);
+    pui_set(m, u->imagebox_cls, gc_get(m, u->output_image), "Width", &width);
+    pui_set_image(m, u, u->output_image, asset(m, u, rtmp ? OV_A_YT_RTMP : OV_A_YT_DASH));
+    ov_fmt_tenths(buf, sizeof buf, s->mbps_x10, " Mbps");
+    run_text(m, u, OV_T_RATE, u->main_layer, HUD_FACE_BODY, RATE_X, RATE_MID, 0, BAR_DIV2 - RATE_X - 8, buf);
     buf[0] = 0;
     ov_cat_u64(buf, sizeof buf, (uint64_t)(s->dropped > 0 ? s->dropped : 0));
     ov_strcat(buf, sizeof buf, " Drops");
-    pui_text(m, u->label_cls, gc_get(m, u->drops_label), buf);
+    run_text(m, u, OV_T_DROPS, u->main_layer, HUD_FACE_SMALL, RATE_X, DROPS_MID, 0, BAR_DIV2 - RATE_X - 8, buf);
+    pui_set_image(m, u, u->vp9_dot, asset(m, u, s->video ? OV_A_GREEN : OV_A_GRAY));
+    pui_set_image(m, u, u->opus_dot, asset(m, u, s->audio ? OV_A_GREEN : OV_A_GRAY));
 
-    if (u->use_images) {
-        pui_set_image(m, u, u->vp9_dot, s->video ? u->img_dot_green : u->img_dot_gray);
-        pui_set_image(m, u, u->opus_dot, s->audio ? u->img_dot_green : u->img_dot_gray);
-        ov_strcpy(buf, sizeof buf, "Select        Back     |   Hold ");
-        ov_strcat(buf, sizeof buf, s->hotkey_label[0] ? s->hotkey_label : "L1+R1+Touchpad");
-        ov_strcat(buf, sizeof buf, " (2s) Hide");
-        pui_text(m, u->label_cls, gc_get(m, u->hints_label), buf);
-    } else {
-        if (s->video) pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->vp9_dot), "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
-        else pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->vp9_dot), "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
+    ov_strcpy(buf, sizeof buf, "Hold ");
+    ov_strcat(buf, sizeof buf, s->hotkey_label[0] ? s->hotkey_label : "L1+R1+Touchpad");
+    ov_strcat(buf, sizeof buf, " (2s)");
+    run_text(m, u, OV_T_HINT, u->main_layer, HUD_FACE_BODY, HINT_TEXT_X + HUD_W_HOLD_LONGEST / 2,
+             HINT_Y + HINT_H / 2, 1, HUD_W_HOLD_LONGEST, buf);
 
-        if (s->audio) pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->opus_dot), "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
-        else pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->opus_dot), "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
-
-        ov_strcpy(buf, sizeof buf, "< > Select  |  X OK  |  O Close  |  Hold ");
-        ov_strcat(buf, sizeof buf, s->hotkey_label[0] ? s->hotkey_label : "L1+R1+Touchpad");
-        ov_strcat(buf, sizeof buf, " (2s) - Hide");
-        pui_text(m, u->label_cls, gc_get(m, u->hints_label), buf);
+    /* Confirmation / feedback banner */
+    buf[0] = 0;
+    if (s->confirm_tile >= 0 && now_ms < s->confirm_until_ms) {
+        int rem = (int)((s->confirm_until_ms - now_ms + 999) / 1000);
+        ov_strcpy(buf, sizeof buf, "Press X again to confirm: ");
+        ov_strcat(buf, sizeof buf, s->confirm_tile == OV_TILE_GO ? (active ? "Stop Stream" : "Go Live")
+                                 : s->confirm_tile == OV_TILE_PAUSE ? (is_paused ? "Resume" : "Pause Stream")
+                                 : "Quit ELF");
+        ov_strcat(buf, sizeof buf, " (");
+        ov_cat_u64(buf, sizeof buf, (uint64_t)(rem > 0 ? rem : 1));
+        ov_strcat(buf, sizeof buf, "s)    O Cancel");
+    } else if (s->note[0] && now_ms < s->note_until_ms) {
+        ov_strcpy(buf, sizeof buf, s->note);
     }
+    if (buf[0])
+        run_text(m, u, OV_T_BANNER, u->banner_layer, HUD_FACE_BODY, DECK_X + DECK_W / 2, BANNER_Y + BANNER_H / 2, 1,
+                 DECK_W - 48, buf);
+    pui_visible(m, u->widget_cls, gc_get(m, u->banner_layer), buf[0] != 0);
 
-    /* Subpanel: Link / QR or Telemetry */
-    if (s->subpanel == OV_SUB_LINK) {
-        pui_text(m, u->label_cls, gc_get(m, u->sub_title), "Link / QR  —  ProsperoCast");
-        ov_strcpy(buf, sizeof buf, "YouTube Live:  ");
-        ov_strcat(buf, sizeof buf, s->broadcast[0] ? s->broadcast : "No active broadcast");
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[0]), buf);
+    paint_subpanel(m, u, s, visibility);
 
-        ov_strcpy(buf, sizeof buf, "Web Panel / QR:  ");
-        ov_strcat(buf, sizeof buf, s->panel[0] ? s->panel : "http://<ps5-ip>:8083/overlay");
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[1]), buf);
-
-        ov_strcpy(buf, sizeof buf, "Visibility:  ");
-        ov_strcat(buf, sizeof buf, vis_name);
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[2]), buf);
-
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[3]), "Open the Web Panel URL on a phone to scan the QR code.");
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[4]), "Press O to return");
-        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 1);
-    } else if (s->subpanel == OV_SUB_TELEMETRY) {
-        pui_text(m, u->label_cls, gc_get(m, u->sub_title), "Telemetry  —  YouTube DASH & Capture Rings");
-
-        ov_strcpy(buf, sizeof buf, "Stream:  ");
-        ov_strcat(buf, sizeof buf, s->state[0] ? s->state : "idle");
-        ov_strcat(buf, sizeof buf, "  |  Bitrate: ");
-        char mbps[32], fps[32];
-        ov_fmt_mbps(mbps, sizeof mbps, s->kbps);
-        ov_fmt_fps(fps, sizeof fps, s->fps_x10);
-        ov_strcat(buf, sizeof buf, mbps);
-        ov_strcat(buf, sizeof buf, "  |  Capture: ");
-        ov_strcat(buf, sizeof buf, fps);
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[0]), buf);
-
-        ov_strcpy(buf, sizeof buf, "VP9 Ring:  ");
-        ov_strcat(buf, sizeof buf, s->video ? "ACTIVE" : "IDLE");
-        ov_strcat(buf, sizeof buf, " (backlog ");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->backlog > 0 ? s->backlog : 0));
-        ov_strcat(buf, sizeof buf, ")  |  Opus 48k: ");
-        ov_strcat(buf, sizeof buf, s->audio ? "ACTIVE" : "IDLE");
-        ov_strcat(buf, sizeof buf, " (backlog ");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->audio_backlog > 0 ? s->audio_backlog : 0));
-        ov_strcat(buf, sizeof buf, ")");
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[1]), buf);
-
-        ov_strcpy(buf, sizeof buf, "DASH Queue:  ");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queued > 0 ? s->queued : 0));
-        ov_strcat(buf, sizeof buf, "/");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queue_max > 0 ? s->queue_max : 6));
-        ov_strcat(buf, sizeof buf, "  |  Drops: ");
-        ov_cat_u64(buf, sizeof buf, (uint64_t)(s->dropped > 0 ? s->dropped : 0));
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[2]), buf);
-
-        ov_strcpy(buf, sizeof buf, "Error:  ");
-        ov_strcat(buf, sizeof buf, s->error[0] ? s->error : "None");
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[3]), buf);
-
-        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[4]), "Press O to return");
-        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 1);
-    } else {
-        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 0);
+    /* Attached only when everything is in place. */
+    if (!u->visible) {
+        pui_append(m, u->widget_cls, gc_get(m, u->scene_root), gc_get(m, u->root_panel));
+        u->visible = 1;
     }
 }
 
@@ -990,6 +946,7 @@ void overlay_ui_tick(struct overlay_args *a) {
 
     if (a->shared.unload_requested) {
         detach_root_widget(&m, &a->ui);
+        free_assets(&m, &a->ui);
         a->shared.ui_unloaded = 1;
         return;
     }
@@ -1077,10 +1034,8 @@ int overlay_input_step(struct overlay_args *a, uint32_t buttons, int64_t now_ms)
             s->seq++;
         } else if (s->subpanel == OV_SUB_NONE && (pressed & OV_BTN_CROSS)) {
             s->last_input_ms = now_ms;
-            int is_live = ov_streq(s->state, "live");
-            int is_paused = ov_streq(s->state, "paused");
-            int is_active = s->daemon_online && (is_live || is_paused ||
-                            ov_streq(s->state, "connecting") || ov_streq(s->state, "waiting"));
+            int is_paused = s->daemon_online && ov_streq(s->state, "PAUSED");
+            int is_active = is_streaming(s);
             int needs_confirm = (s->selected == OV_TILE_GO || s->selected == OV_TILE_PAUSE || s->selected == OV_TILE_QUIT);
             if (needs_confirm && (s->confirm_tile != s->selected || now_ms >= s->confirm_until_ms)) {
                 s->confirm_tile = s->selected;
@@ -1117,9 +1072,9 @@ int overlay_input_step(struct overlay_args *a, uint32_t buttons, int64_t now_ms)
                 } else if (s->selected == OV_TILE_TELEMETRY) {
                     s->subpanel = OV_SUB_TELEMETRY;
                 } else if (s->selected == OV_TILE_QUIT) {
+                    /* The network thread removes the widgets, then asks the daemon to quit. */
                     s->pending_action = OV_ACT_QUIT;
                     s->open = 0;
-                    s->unload_requested = 1;
                 }
                 s->seq++;
             }
@@ -1209,8 +1164,8 @@ static void http_post_action(struct overlay_args *a, int action, const char *pri
     const char *path = 0;
     char json_body[64];
     json_body[0] = 0;
-    if (action == OV_ACT_START) { path = "/api/start"; ov_strcpy(json_body, sizeof json_body, "{}"); }
-    else if (action == OV_ACT_STOP) { path = "/api/stop"; ov_strcpy(json_body, sizeof json_body, "{}"); }
+    if (action == OV_ACT_START) { path = "/api/stream/start"; ov_strcpy(json_body, sizeof json_body, "{}"); }
+    else if (action == OV_ACT_STOP) { path = "/api/stream/stop"; ov_strcpy(json_body, sizeof json_body, "{}"); }
     else if (action == OV_ACT_PAUSE) { path = "/api/pause"; ov_strcpy(json_body, sizeof json_body, "{\"paused\":true}"); }
     else if (action == OV_ACT_RESUME) { path = "/api/pause"; ov_strcpy(json_body, sizeof json_body, "{\"paused\":false}"); }
     else if (action == OV_ACT_PRIVACY) {
@@ -1253,10 +1208,16 @@ void overlay_main(struct overlay_args *a) {
     g_host_args = a;
 #endif
     a->stage = OV_STAGE_RUNNING;
+    /* Hidden until the shortcut is held or the panel asks. */
+    a->shared.open = 0;
+    a->shared.selected = 0;
+    a->shared.subpanel = OV_SUB_NONE;
+    a->shared.toggle_seq_init = 0;
+    a->ui.visible = 0;
     a->shared.confirm_tile = -1;
     a->shared.hotkey_mask = OV_BTN_DEFAULT_COMBO;
     ov_strcpy(a->shared.hotkey_label, sizeof a->shared.hotkey_label, "L1+R1+Touchpad");
-    ov_strcpy(a->shared.state, sizeof a->shared.state, "idle");
+    ov_strcpy(a->shared.state, sizeof a->shared.state, "READY");
     ov_strcpy(a->shared.privacy, sizeof a->shared.privacy, "private");
     ov_strcpy(a->shared.format, sizeof a->shared.format, "VP9 1080p60");
 
@@ -1298,7 +1259,7 @@ void overlay_main(struct overlay_args *a) {
     }
 
     /* Background network + pad polling loop (20 ms tick). */
-    int poll_ticks = 0;
+    int poll_ticks = 0, quit = 0;
     while (!a->stop_requested && !a->shared.unload_requested) {
         if (a->pad_handle >= 0 && a->pad_read_state) {
             uint8_t pdata[256];
@@ -1329,9 +1290,12 @@ void overlay_main(struct overlay_args *a) {
             a->pad_intercepted = want_intercept;
         }
 
+        if (act == OV_ACT_QUIT) {
+            quit = 1;
+            break;
+        }
         if (act != OV_ACT_NONE) {
             http_post_action(a, act, priv);
-            if (act == OV_ACT_QUIT) break;
             http_poll_state(a);
             poll_ticks = 0;
         } else if (poll_ticks <= 0) {
@@ -1343,6 +1307,16 @@ void overlay_main(struct overlay_args *a) {
         a->usleep(20000);
     }
 
+    /* The game must not receive the X that confirmed Quit. */
+    for (int i = 0; quit && i < 100 && !a->stop_requested; i++) {
+        uint8_t pdata[256];
+        ov_zero(pdata, sizeof pdata);
+        if (a->pad_handle >= 0 && a->pad_read_state && a->pad_read_state(a->pad_handle, pdata) == 0)
+            a->host_buttons = *(uint32_t *)pdata;
+        if (!(a->host_buttons & OV_BTN_MENU_MASK)) break;
+        a->usleep(10000);
+    }
+
     /* Always release controller interception on exit. */
     if (a->pad_set_intercept && a->pad_intercepted) {
         (void)a->pad_set_intercept(0);
@@ -1352,6 +1326,9 @@ void overlay_main(struct overlay_args *a) {
     /* Request clean UI removal on SceShellUIMain and wait up to 2 seconds. */
     a->shared.unload_requested = 1;
     for (int i = 0; i < 200 && !a->shared.ui_unloaded; i++) a->usleep(10000);
+
+    /* Last, with the widgets gone from the scene: the daemon exits and takes the hook out. */
+    if (quit) http_post_action(a, OV_ACT_QUIT, "");
 
     a->stage = OV_STAGE_UNLOADED;
     a->mono_thread_detach(thread);

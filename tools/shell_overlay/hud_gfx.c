@@ -4,6 +4,8 @@
  *
  * Copyright (C) 2026 ProsperoCast. GPL-3.0-or-later. */
 #include "hud_gfx.h"
+#include "hud_font.h"
+#include "hud_layout.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -235,192 +237,278 @@ static int save_png(const char *path, const struct canvas *c) {
 }
 
 /* ---------- HUD Asset Generators ---------- */
-static int gen_bg(const char *path) {
-    /* Canvas covers x=196..1724 (w=1528), y=156..806 (h=650) in 1920x1080 space. */
-    struct canvas c = canvas_new(1528, 650);
-    if (!c.px) return -1;
+struct color { float r, g, b; };
+static const struct color WHITE = {0.97f, 0.98f, 1.0f}, SOFT = {0.80f, 0.82f, 0.95f}, GREY = {0.62f, 0.65f, 0.82f};
 
-    /* 1. Top-left pill (x=24, y=20, w=820, h=76, rx=38) */
-    draw_rbox_glass(&c, 24, 20, 820, 76, 38,
-                    0.05f, 0.07f, 0.14f, 0.88f,
-                    0.22f, 0.30f, 0.48f, 0.28f, 0.25f, 0.45f, 1.5f, 6.0f);
-    /* Broadcast icon ((•)) at (68, 58) */
-    draw_circle(&c, 68, 58, 6.0f, 0.35f, 0.78f, 1.0f, 1.0f);
-    draw_ring(&c, 68, 58, 14.0f, 2.6f, 0.20f, 0.72f, 1.0f, 0.90f);
-    draw_ring(&c, 68, 58, 22.0f, 2.4f, 0.65f, 0.35f, 0.98f, 0.85f);
-    /* Vertical dividers in top-left pill */
-    draw_line(&c, 338, 36, 338, 80, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
-    draw_line(&c, 534, 36, 534, 80, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
-
-    /* 2. Top-right timer pill (x=1244, y=20, w=260, h=76, rx=38) */
-    draw_rbox_glass(&c, 1244, 20, 260, 76, 38,
-                    0.05f, 0.07f, 0.14f, 0.88f,
-                    0.22f, 0.30f, 0.48f, 0.35f, 0.28f, 0.52f, 1.5f, 6.0f);
-    /* Clock icon at (1286, 58) */
-    draw_ring(&c, 1286, 58, 14.0f, 2.4f, 0.88f, 0.92f, 1.0f, 0.95f);
-    draw_line(&c, 1286, 58, 1286, 49, 2.2f, 0.88f, 0.92f, 1.0f, 0.95f);
-    draw_line(&c, 1286, 58, 1293, 62, 2.2f, 0.88f, 0.92f, 1.0f, 0.95f);
-
-    /* 3. Main card deck with cyan -> purple glowing neon border (x=24, y=126, w=1480, h=272, rx=28) */
-    draw_rbox_glass(&c, 24, 126, 1480, 272, 28,
-                    0.06f, 0.09f, 0.19f, 0.84f,
-                    0.08f, 0.72f, 1.0f, 0.68f, 0.28f, 0.98f, 3.0f, 16.0f);
-
-    /* 4. Bottom status bar pill (x=24, y=432, w=1480, h=90, rx=45) */
-    draw_rbox_glass(&c, 24, 432, 1480, 90, 45,
-                    0.05f, 0.08f, 0.16f, 0.88f,
-                    0.18f, 0.30f, 0.52f, 0.36f, 0.24f, 0.50f, 1.6f, 8.0f);
-    /* Red YouTube play badge */
-    draw_rbox_glass(&c, 66, 455, 62, 44, 11,
-                    0.90f, 0.10f, 0.14f, 1.0f,
-                    1.0f, 0.25f, 0.25f, 0.90f, 0.10f, 0.14f, 0.0f, 0.0f);
-    /* White play triangle inside YouTube badge */
-    for (int py = 466; py <= 488; py++) {
-        float t = fabsf((float)py - 477.0f) / 11.0f;
-        int rx = 90 + (int)((1.0f - t) * 16.0f);
-        for (int px = 90; px <= rx; px++) blend_px(&c, px, py, 1.0f, 1.0f, 1.0f, 1.0f);
-    }
-    draw_line(&c, 396, 450, 396, 504, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
-    /* Signal bars icon next to bitrate (shifted right for YouTube DASH breathing room) */
-    for (int b = 0; b < 4; b++) {
-        float bh = 10.0f + (float)b * 6.0f;
-        draw_rbox_glass(&c, 454.0f + (float)b * 9.0f, 492.0f - bh, 5.0f, bh, 2.0f,
-                        0.78f, 0.85f, 0.96f, 0.95f, 0.78f, 0.85f, 0.96f, 0.78f, 0.85f, 0.96f, 0, 0);
-    }
-    draw_line(&c, 728, 450, 728, 504, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
-    /* Cyan VP9 filmstrip icon */
-    draw_rbox_glass(&c, 774, 458, 48, 38, 6,
-                    0.06f, 0.76f, 0.96f, 0.95f, 0.25f, 0.90f, 1.0f, 0.06f, 0.76f, 0.96f, 0, 0);
-    for (int py = 468; py <= 486; py++) {
-        float t = fabsf((float)py - 477.0f) / 9.0f;
-        int rx = 793 + (int)((1.0f - t) * 12.0f);
-        for (int px = 793; px <= rx; px++) blend_px(&c, px, py, 0.05f, 0.08f, 0.16f, 1.0f);
-    }
-    /* Purple Opus waveform icon */
-    static const float wave[5] = {12, 26, 36, 22, 14};
-    for (int b = 0; b < 5; b++) {
-        draw_rbox_glass(&c, 1118.0f + (float)b * 9.0f, 477.0f - wave[b] * 0.5f, 5.0f, wave[b], 2.5f,
-                        0.68f, 0.35f, 0.98f, 0.96f, 0.68f, 0.35f, 0.98f, 0.68f, 0.35f, 0.98f, 0, 0);
-    }
-
-    /* 5. Bottom key hints pill (wider: x=244, y=566, w=1040, h=58, rx=29) */
-    draw_rbox_glass(&c, 244, 566, 1040, 58, 29,
-                    0.05f, 0.07f, 0.13f, 0.86f,
-                    0.22f, 0.28f, 0.42f, 0.28f, 0.24f, 0.42f, 1.3f, 4.0f);
-    /* Blue X circle */
-    draw_ring(&c, 294, 595, 13.0f, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
-    draw_line(&c, 288, 589, 300, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
-    draw_line(&c, 300, 589, 288, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
-    /* Red O circle */
-    draw_ring(&c, 472, 595, 13.0f, 2.2f, 0.95f, 0.32f, 0.36f, 0.95f);
-    draw_ring(&c, 472, 595, 7.0f, 2.0f, 0.95f, 0.32f, 0.36f, 0.95f);
-
-    int err = save_png(path, &c);
-    canvas_free(&c);
-    return err;
-}
-
-static int gen_card(const char *path, int kind) {
-    /* 236x230 with 10px glow margin around 216x210 rounded card */
-    struct canvas c = canvas_new(236, 230);
-    if (!c.px) return -1;
-    if (kind == 1) { /* Selected: glowing blue card */
-        draw_rbox_glass(&c, 10, 10, 216, 210, 22,
-                        0.10f, 0.28f, 0.68f, 0.92f,
-                        0.28f, 0.78f, 1.0f, 0.38f, 0.56f, 1.0f, 3.0f, 10.0f);
-    } else if (kind == 2) { /* Confirm: glowing amber card */
-        draw_rbox_glass(&c, 10, 10, 216, 210, 22,
-                        0.36f, 0.22f, 0.05f, 0.94f,
-                        1.0f, 0.76f, 0.20f, 0.96f, 0.48f, 0.14f, 3.0f, 10.0f);
-    } else { /* Idle: dark translucent slate card */
-        draw_rbox_glass(&c, 10, 10, 216, 210, 22,
-                        0.11f, 0.14f, 0.25f, 0.78f,
-                        0.26f, 0.32f, 0.48f, 0.32f, 0.28f, 0.48f, 1.5f, 0.0f);
-    }
-    int err = save_png(path, &c);
-    canvas_free(&c);
-    return err;
-}
-
-static int gen_icon(const char *path, int kind) {
-    /* 80x80 crisp white vector icon */
-    struct canvas c = canvas_new(80, 80);
-    if (!c.px) return -1;
-    if (kind == 0) { /* Stop square (rounded) */
-        draw_rbox_glass(&c, 16, 16, 48, 48, 8, 0.96f, 0.98f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-    } else if (kind == 1) { /* Play triangle */
-        for (int py = 16; py <= 64; py++) {
-            float t = fabsf((float)py - 40.0f) / 24.0f;
-            int rx = 22 + (int)((1.0f - t) * 40.0f);
-            for (int px = 22; px <= rx; px++) blend_px(&c, px, py, 0.96f, 0.98f, 1.0f, 1.0f);
+/* One glyph, its cell's top left corner at (x, y); the colour runs from c0 to c1 across `span` pixels from `from`. */
+static void draw_glyph(struct canvas *c, int face, int glyph, int x, int y, struct color c0, struct color c1,
+                       float from, float span) {
+    const struct hud_face *f = &HUD_FONT[face];
+    const unsigned char *alpha = f->alpha + f->at[glyph];
+    for (int row = 0; row < f->height; row++)
+        for (int col = 0; col < f->w[glyph]; col++) {
+            float t = span > 0 ? clampf(((float)(x + col) - from) / span, 0.0f, 1.0f) : 0.0f;
+            blend_px(c, x + col, y + row, c0.r + (c1.r - c0.r) * t, c0.g + (c1.g - c0.g) * t,
+                     c0.b + (c1.b - c0.b) * t, (float)alpha[row * f->w[glyph] + col] / 255.0f);
         }
-    } else if (kind == 2) { /* Pause bars */
-        draw_rbox_glass(&c, 20, 16, 14, 48, 4, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 46, 16, 14, 48, 4, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-    } else if (kind == 3) { /* Padlock */
-        draw_ring(&c, 40, 30, 13.0f, 5.5f, 0.92f, 0.95f, 1.0f, 1.0f);
-        draw_rbox_glass(&c, 18, 34, 44, 32, 7, 0.92f, 0.95f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_circle(&c, 40, 49, 4.5f, 0.12f, 0.16f, 0.28f, 1.0f);
-    } else if (kind == 4) { /* QR matrix */
-        draw_rbox_glass(&c, 12, 12, 22, 22, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 17, 17, 12, 12, 2, 0.12f, 0.16f, 0.28f, 1.0f, 0, 0, 0, 0, 0, 0, 0, 0);
-        draw_rbox_glass(&c, 46, 12, 22, 22, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 51, 17, 12, 12, 2, 0.12f, 0.16f, 0.28f, 1.0f, 0, 0, 0, 0, 0, 0, 0, 0);
-        draw_rbox_glass(&c, 12, 46, 22, 22, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 17, 51, 12, 12, 2, 0.12f, 0.16f, 0.28f, 1.0f, 0, 0, 0, 0, 0, 0, 0, 0);
-        draw_rbox_glass(&c, 46, 46, 10, 10, 2, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 58, 58, 10, 10, 2, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 36, 36, 8, 8, 2, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-    } else if (kind == 5) { /* Telemetry 3 bars */
-        draw_rbox_glass(&c, 16, 44, 12, 22, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 34, 30, 12, 36, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-        draw_rbox_glass(&c, 52, 16, 12, 50, 3, 0.95f, 0.97f, 1.0f, 1.0f, 1, 1, 1, 1, 1, 1, 0, 0);
-    } else { /* Power symbol */
-        draw_ring(&c, 40, 44, 21.0f, 5.0f, 0.95f, 0.97f, 1.0f, 1.0f);
-        /* Top gap + vertical stem */
-        for (int py = 14; py <= 32; py++)
-            for (int px = 31; px <= 49; px++) {
-                uint8_t *p = c.px + ((size_t)py * 80 + (size_t)px) * 4;
-                p[0] = p[1] = p[2] = p[3] = 0;
-            }
-        draw_line(&c, 40, 14, 40, 38, 5.5f, 0.95f, 0.97f, 1.0f, 1.0f);
+}
+
+static int text_width(int face, const char *text) {
+    int q = 0;
+    for (const char *p = text; *p; p++)
+        if (*p >= 32 && *p < 127) q += HUD_FONT[face].adv[*p - 32];
+    return (q + 3) / 4;
+}
+
+/* ASCII text with its left edge at x, centred on the line y. */
+static void draw_text_gradient(struct canvas *c, int face, int x, int mid, const char *text, struct color c0,
+                               struct color c1) {
+    int q = 0, y = mid - HUD_FONT[face].height / 2;
+    float span = (float)text_width(face, text);
+    for (const char *p = text; *p; p++) {
+        if (*p < 32 || *p >= 127) continue;
+        draw_glyph(c, face, *p - 32, x + (q + 2) / 4 - HUD_GLYPH_PAD, y, c0, c1, (float)x, span);
+        q += HUD_FONT[face].adv[*p - 32];
     }
-    int err = save_png(path, &c);
-    canvas_free(&c);
+}
+static void draw_text(struct canvas *c, int face, int x, int mid, const char *text, struct color color) {
+    draw_text_gradient(c, face, x, mid, text, color, color);
+}
+
+static void fill_rbox(struct canvas *c, float x, float y, float w, float h, float rad, float r, float g, float b,
+                      float a) {
+    draw_rbox_glass(c, x, y, w, h, rad, r, g, b, a, 0, 0, 0, 0, 0, 0, 0, 0);
+}
+
+static void divider(struct canvas *c, float x, float mid, float half) {
+    fill_rbox(c, x, mid - half, 1.0f, half * 2, 0.0f, 0.60f, 0.64f, 0.90f, 0.38f);
+}
+
+static int finish(const char *dir, const char *name, struct canvas *c) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.png", dir, name);
+    int err = save_png(path, c);
+    canvas_free(c);
     return err;
 }
 
-static int gen_dot(const char *path, float r, float g, float b) {
-    struct canvas c = canvas_new(24, 24);
+static int gen_bg(const char *dir) {
+    struct canvas c = canvas_new(BG_W, BG_H);
     if (!c.px) return -1;
-    draw_circle(&c, 12, 12, 8.5f, r, g, b, 1.0f);
-    int err = save_png(path, &c);
-    canvas_free(&c);
-    return err;
+    /* screen pixels to picture pixels */
+#define PX(x) ((float)((x) - BG_X))
+#define PY(y) ((float)((y) - BG_Y))
+    /* Top left pill: broadcast mark, name, state, format */
+    draw_rbox_glass(&c, PX(TOP_X), PY(TOP_Y), TOP_W, TOP_H, TOP_H * 0.5f, 0.06f, 0.06f, 0.13f, 0.90f,
+                    0.24f, 0.28f, 0.46f, 0.30f, 0.24f, 0.44f, 1.0f, 4.0f);
+    float ix = PX(HX(344)), iy = PY(TOP_MID);
+    for (int y = -20; y <= 20; y++)
+        for (int x = -32; x <= 32; x++) {
+            float fx = (float)x, fy = (float)y, d = sqrtf(fx * fx + fy * fy);
+            float arc1 = fabsf(d - 15.0f) - 1.7f, arc2 = fabsf(d - 25.0f) - 1.7f;
+            float arc = arc1 < arc2 ? arc1 : arc2;
+            if (fabsf(fy) > fabsf(fx) * 0.78f) arc = 10.0f; /* open above and below */
+            float shape = arc < d - 6.0f ? arc : d - 6.0f;
+            float t = clampf((fx + 28.0f) / 56.0f, 0.0f, 1.0f);
+            blend_px(&c, (int)ix + x, (int)iy + y, 0.10f + 0.60f * t, 0.62f - 0.34f * t, 1.0f,
+                     1.0f - smoothstep(-0.7f, 0.7f, shape));
+        }
+    draw_text(&c, HUD_FACE_BRAND, (int)PX(BRAND_X), (int)PY(TOP_MID), "Prospero", WHITE);
+    draw_text_gradient(&c, HUD_FACE_BRAND, (int)PX(BRAND_X) + HUD_W_PROSPERO, (int)PY(TOP_MID), "Cast",
+                       (struct color){0.72f, 0.38f, 0.98f}, (struct color){0.18f, 0.76f, 1.0f});
+    divider(&c, PX(TOP_DIV1), PY(TOP_MID), 17);
+    divider(&c, PX(TOP_DIV2), PY(TOP_MID), 17);
+
+    /* Timer pill, flush with the deck's right edge */
+    draw_rbox_glass(&c, PX(TIMER_X), PY(TOP_Y + 3), TIMER_W, TOP_H - 6, (TOP_H - 6) * 0.5f, 0.06f, 0.06f, 0.13f,
+                    0.90f, 0.24f, 0.28f, 0.46f, 0.34f, 0.26f, 0.48f, 1.0f, 4.0f);
+    float cx = PX(TIMER_ICON_X), cy = PY(TOP_MID);
+    draw_ring(&c, cx, cy, 12.0f, 2.2f, 0.92f, 0.94f, 1.0f, 1.0f);
+    draw_line(&c, cx, cy, cx, cy - 7, 2.2f, 0.92f, 0.94f, 1.0f, 1.0f);
+    draw_line(&c, cx, cy, cx + 6, cy, 2.2f, 0.92f, 0.94f, 1.0f, 1.0f);
+
+    /* The deck: cyan to violet glowing edge */
+    draw_rbox_glass(&c, PX(DECK_X), PY(DECK_Y), DECK_W, DECK_H, 30, 0.04f, 0.05f, 0.16f, 0.90f,
+                    0.10f, 0.74f, 1.0f, 0.74f, 0.26f, 1.0f, 2.0f, 14.0f);
+
+    /* Status bar */
+    draw_rbox_glass(&c, PX(DECK_X), PY(BAR_Y), DECK_W, BAR_H, 30, 0.05f, 0.06f, 0.15f, 0.92f,
+                    0.12f, 0.34f, 0.58f, 0.34f, 0.20f, 0.52f, 1.0f, 3.0f);
+    divider(&c, PX(BAR_DIV1), PY(BAR_MID), 27);
+    divider(&c, PX(BAR_DIV2), PY(BAR_MID), 27);
+    divider(&c, PX(BAR_DIV3), PY(BAR_MID), 27);
+    /* YouTube badge */
+    float bx = PX(YT_ICON_X), by = PY(BAR_MID) - 19;
+    fill_rbox(&c, bx, by, 54, 38, 10, 0.93f, 0.05f, 0.08f, 1.0f);
+    for (int y = -8; y <= 8; y++) {
+        int tip = (int)((1.0f - fabsf((float)y) / 9.0f) * 15.0f);
+        for (int x = 0; x <= tip; x++) blend_px(&c, (int)bx + 21 + x, (int)by + 19 + y, 1, 1, 1, 1);
+    }
+    /* Signal bars */
+    for (int i = 0; i < 4; i++) {
+        float h = 8.0f + (float)i * 5.0f;
+        fill_rbox(&c, PX(SIGNAL_X) + (float)i * 8, PY(RATE_MID) + 11 - h, 5, h, 1.5f, 0.76f, 0.79f, 0.94f, 1.0f);
+    }
+    /* Film strip */
+    float vx = PX(VIDEO_ICON_X), vy = PY(BAR_MID) - 19;
+    fill_rbox(&c, vx, vy, 48, 38, 6, 0.04f, 0.82f, 0.94f, 1.0f);
+    for (int i = 0; i < 4; i++) {
+        fill_rbox(&c, vx + 4, vy + 4 + (float)i * 8.5f, 5, 5, 1, 0.05f, 0.08f, 0.18f, 1.0f);
+        fill_rbox(&c, vx + 39, vy + 4 + (float)i * 8.5f, 5, 5, 1, 0.05f, 0.08f, 0.18f, 1.0f);
+    }
+    for (int y = -9; y <= 9; y++) {
+        int tip = (int)((1.0f - fabsf((float)y) / 10.0f) * 14.0f);
+        for (int x = 0; x <= tip; x++) blend_px(&c, (int)vx + 19 + x, (int)vy + 19 + y, 0.05f, 0.08f, 0.18f, 1.0f);
+    }
+    draw_text(&c, HUD_FACE_STATUS, (int)PX(VIDEO_TEXT_X), (int)PY(BAR_MID), "VP9 Ring", WHITE);
+    /* Waveform */
+    static const float wave[7] = {10, 22, 38, 18, 30, 20, 8};
+    for (int i = 0; i < 7; i++)
+        fill_rbox(&c, PX(AUDIO_ICON_X) + (float)i * 7, PY(BAR_MID) - wave[i] * 0.5f, 4, wave[i], 2,
+                  0.70f, 0.38f, 0.98f, 1.0f);
+    draw_text(&c, HUD_FACE_STATUS, (int)PX(AUDIO_TEXT_X), (int)PY(BAR_MID), "Opus 48k", WHITE);
+
+    /* Hints capsule; the third hint is written live, as the shortcut can be changed. */
+    draw_rbox_glass(&c, PX(HINT_X), PY(HINT_Y), HINT_W, HINT_H, HINT_H * 0.5f, 0.05f, 0.06f, 0.13f, 0.90f,
+                    0.20f, 0.24f, 0.40f, 0.24f, 0.20f, 0.40f, 1.0f, 3.0f);
+    float mid = PY(HINT_Y) + HINT_H * 0.5f, at = PX(HINT_X) + HINT_PAD;
+    float r = HINT_ICON * 0.5f, ox = at + r;
+    draw_ring(&c, ox, mid, r - 1, 2.0f, 0.36f, 0.62f, 1.0f, 1.0f);
+    draw_line(&c, ox - 4, mid - 4, ox + 4, mid + 4, 2.0f, 0.36f, 0.62f, 1.0f, 1.0f);
+    draw_line(&c, ox + 4, mid - 4, ox - 4, mid + 4, 2.0f, 0.36f, 0.62f, 1.0f, 1.0f);
+    at += HINT_ICON + HINT_GAP;
+    draw_text(&c, HUD_FACE_BODY, (int)at, (int)mid, "Select", SOFT);
+    at += HUD_W_SELECT + HINT_SEP;
+    divider(&c, at, mid, 12);
+    at += 1 + HINT_SEP;
+    ox = at + r;
+    draw_ring(&c, ox, mid, r - 1, 2.0f, 0.95f, 0.30f, 0.36f, 1.0f);
+    draw_ring(&c, ox, mid, r - 6, 2.0f, 0.95f, 0.30f, 0.36f, 1.0f);
+    at += HINT_ICON + HINT_GAP;
+    draw_text(&c, HUD_FACE_BODY, (int)at, (int)mid, "Back", SOFT);
+    at += HUD_W_BACK + HINT_SEP;
+    divider(&c, at, mid, 12);
+#undef PX
+#undef PY
+    return finish(dir, "hud_bg", &c);
+}
+
+static int gen_card(const char *dir, const char *name, int kind) {
+    struct canvas c = canvas_new(TILE_W + 2 * TILE_GLOW, TILE_H + 2 * TILE_GLOW);
+    if (!c.px) return -1;
+    float g = TILE_GLOW, w = TILE_W, h = TILE_H;
+    if (kind == 1) { /* selected: bright blue, light blue edge, a lit strip below */
+        draw_rbox_glass(&c, g, g, w, h, 20, 0.07f, 0.24f, 0.72f, 0.96f,
+                        0.42f, 0.82f, 1.0f, 0.40f, 0.56f, 1.0f, 2.5f, 10.0f);
+        fill_rbox(&c, g + w * 0.25f, g + h - 3, w * 0.5f, 4, 2, 0.45f, 0.90f, 1.0f, 1.0f);
+    } else if (kind == 2) { /* waiting for the second press */
+        draw_rbox_glass(&c, g, g, w, h, 20, 0.36f, 0.22f, 0.05f, 0.95f,
+                        1.0f, 0.78f, 0.22f, 0.96f, 0.52f, 0.16f, 2.5f, 10.0f);
+    } else if (kind == 3) { /* Quit: violet tint */
+        draw_rbox_glass(&c, g, g, w, h, 20, 0.20f, 0.11f, 0.40f, 0.86f,
+                        0.30f, 0.24f, 0.55f, 0.52f, 0.24f, 0.72f, 1.0f, 0.0f);
+    } else {
+        draw_rbox_glass(&c, g, g, w, h, 20, 0.13f, 0.14f, 0.29f, 0.86f,
+                        0.24f, 0.27f, 0.47f, 0.28f, 0.26f, 0.47f, 1.0f, 0.0f);
+    }
+    return finish(dir, name, &c);
+}
+
+static int gen_icon(const char *dir, const char *name, int kind) {
+    struct canvas c = canvas_new(ICON_SIZE, ICON_SIZE);
+    if (!c.px) return -1;
+#define S(v) ((float)(v) * (ICON_SIZE / 80.0f))
+#define BOX(x, y, w, h, rad) fill_rbox(&c, S(x), S(y), S(w), S(h), S(rad), 0.86f, 0.87f, 1.0f, 1.0f)
+#define HOLE(x, y, w, h, rad) fill_rbox(&c, S(x), S(y), S(w), S(h), S(rad), 0.12f, 0.16f, 0.30f, 1.0f)
+    if (kind == 0) {
+        BOX(14, 14, 52, 52, 8);
+    } else if (kind == 1) {
+        for (int py = (int)S(14); py <= (int)S(66); py++) {
+            float t = fabsf((float)py - S(40)) / S(26);
+            for (int px = (int)S(22); px <= (int)(S(22) + (1.0f - t) * S(44)); px++)
+                blend_px(&c, px, py, 0.86f, 0.87f, 1.0f, 1.0f);
+        }
+    } else if (kind == 2) {
+        BOX(18, 12, 16, 56, 5);
+        BOX(46, 12, 16, 56, 5);
+    } else if (kind == 3) {
+        draw_ring(&c, S(40), S(28), S(15), S(7), 0.86f, 0.87f, 1.0f, 1.0f);
+        BOX(14, 32, 52, 40, 8);
+        draw_circle(&c, S(40), S(50), S(5.5f), 0.12f, 0.16f, 0.30f, 1.0f);
+        HOLE(37.5f, 51, 5, 11, 2);
+    } else if (kind == 4) {
+        BOX(8, 8, 28, 28, 3); HOLE(14, 14, 16, 16, 1); BOX(18, 18, 8, 8, 1);
+        BOX(44, 8, 28, 28, 3); HOLE(50, 14, 16, 16, 1); BOX(54, 18, 8, 8, 1);
+        BOX(8, 44, 28, 28, 3); HOLE(14, 50, 16, 16, 1); BOX(18, 54, 8, 8, 1);
+        BOX(44, 44, 10, 10, 1); BOX(62, 44, 10, 10, 1); BOX(53, 53, 10, 10, 1);
+        BOX(44, 62, 10, 10, 1); BOX(62, 62, 10, 10, 1);
+    } else if (kind == 5) {
+        BOX(10, 48, 16, 22, 5);
+        BOX(32, 28, 16, 42, 5);
+        BOX(54, 10, 16, 60, 5);
+    } else {
+        draw_ring(&c, S(40), S(43), S(26), S(7), 0.86f, 0.87f, 1.0f, 1.0f);
+        for (int py = 0; py <= (int)S(34); py++)
+            for (int px = (int)S(29); px <= (int)S(51); px++) memset(c.px + (py * ICON_SIZE + px) * 4, 0, 4);
+        draw_line(&c, S(40), S(10), S(40), S(40), S(7), 0.86f, 0.87f, 1.0f, 1.0f);
+    }
+#undef S
+#undef BOX
+#undef HOLE
+    return finish(dir, name, &c);
+}
+
+static int gen_dot(const char *dir, const char *name, float r, float g, float b) {
+    struct canvas c = canvas_new(DOT_SIZE, DOT_SIZE);
+    if (!c.px) return -1;
+    draw_circle(&c, DOT_SIZE * 0.5f, DOT_SIZE * 0.5f, DOT_SIZE * 0.5f - 1, r, g, b, 1.0f);
+    return finish(dir, name, &c);
+}
+
+static int gen_output(const char *dir, const char *name, const char *kind) {
+    struct canvas c = canvas_new(HUD_W_YOUTUBE + text_width(HUD_FACE_THIN, kind) + 4, HUD_H_BRAND);
+    if (!c.px) return -1;
+    draw_text(&c, HUD_FACE_BRAND, 2, HUD_H_BRAND / 2, "YouTube", WHITE);
+    draw_text(&c, HUD_FACE_THIN, 2 + HUD_W_YOUTUBE, HUD_H_BRAND / 2, kind, SOFT);
+    return finish(dir, name, &c);
+}
+
+static int gen_plate(const char *dir, const char *name, int h, float rad, float r, float g, float b) {
+    struct canvas c = canvas_new(DECK_W, h);
+    if (!c.px) return -1;
+    draw_rbox_glass(&c, 0, 0, DECK_W, (float)h, rad, r, g, b, 1.0f, 0.24f, 0.60f, 1.0f, 0.62f, 0.34f, 1.0f, 1.5f, 0.0f);
+    return finish(dir, name, &c);
+}
+
+static int gen_glyphs(const char *dir) {
+    for (int face = 0; face < HUD_LIVE_FACES; face++) {
+        struct color color = face == HUD_FACE_SMALL ? GREY : WHITE;
+        for (int g = 0; g < HUD_GLYPHS; g++) {
+            struct canvas c = canvas_new(HUD_FONT[face].w[g], HUD_FONT[face].height);
+            if (!c.px) return -1;
+            draw_glyph(&c, face, g, 0, 0, color, color, 0, 0);
+            char name[32];
+            snprintf(name, sizeof name, "hud_g%d_%d", face, g);
+            if (finish(dir, name, &c)) return -1;
+        }
+    }
+    return 0;
 }
 
 int hud_gfx_generate(const char *dir) {
-    char p[512];
-    snprintf(p, sizeof p, "%s/hud_bg.png", dir);
-    if (gen_bg(p)) return -1;
-    snprintf(p, sizeof p, "%s/hud_card_idle.png", dir);
-    if (gen_card(p, 0)) return -1;
-    snprintf(p, sizeof p, "%s/hud_card_sel.png", dir);
-    if (gen_card(p, 1)) return -1;
-    snprintf(p, sizeof p, "%s/hud_card_conf.png", dir);
-    if (gen_card(p, 2)) return -1;
-    static const char *const INAMES[7] = {"stop", "play", "pause", "lock", "qr", "stat", "power"};
-    for (int i = 0; i < 7; i++) {
-        snprintf(p, sizeof p, "%s/hud_ico_%s.png", dir, INAMES[i]);
-        if (gen_icon(p, i)) return -1;
-    }
-    snprintf(p, sizeof p, "%s/hud_dot_green.png", dir);
-    if (gen_dot(p, 0.13f, 0.90f, 0.42f)) return -1;
-    snprintf(p, sizeof p, "%s/hud_dot_amber.png", dir);
-    if (gen_dot(p, 0.96f, 0.62f, 0.05f)) return -1;
-    snprintf(p, sizeof p, "%s/hud_dot_red.png", dir);
-    if (gen_dot(p, 0.94f, 0.26f, 0.26f)) return -1;
-    snprintf(p, sizeof p, "%s/hud_dot_gray.png", dir);
-    if (gen_dot(p, 0.48f, 0.56f, 0.70f)) return -1;
-    return 0;
+    static const char *const ICONS[7] = {"hud_ico_stop", "hud_ico_play", "hud_ico_pause", "hud_ico_lock",
+                                         "hud_ico_qr", "hud_ico_stat", "hud_ico_power"};
+    if (gen_bg(dir) || gen_card(dir, "hud_card_idle", 0) || gen_card(dir, "hud_card_sel", 1) ||
+        gen_card(dir, "hud_card_conf", 2) || gen_card(dir, "hud_card_quit", 3))
+        return -1;
+    for (int i = 0; i < 7; i++)
+        if (gen_icon(dir, ICONS[i], i)) return -1;
+    if (gen_dot(dir, "hud_dot_green", 0.13f, 0.92f, 0.50f) || gen_dot(dir, "hud_dot_amber", 0.96f, 0.64f, 0.08f) ||
+        gen_dot(dir, "hud_dot_red", 0.94f, 0.26f, 0.28f) || gen_dot(dir, "hud_dot_gray", 0.50f, 0.56f, 0.72f))
+        return -1;
+    if (gen_output(dir, "hud_yt_dash", "DASH") || gen_output(dir, "hud_yt_rtmp", "RTMP") ||
+        gen_plate(dir, "hud_banner", BANNER_H, BANNER_H * 0.5f, 0.10f, 0.16f, 0.38f) ||
+        gen_plate(dir, "hud_sub", SUB_H, 30, 0.05f, 0.06f, 0.16f))
+        return -1;
+    return gen_glyphs(dir);
 }

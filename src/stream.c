@@ -25,6 +25,7 @@ static pthread_mutex_t stats_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t worker;
 static int joinable;
 static atomic_int cancel, held; /* held: the user paused the sending */
+static atomic_int working;      /* the worker has not ended by itself */
 static struct {
     enum state state;
     double fps, kbps;
@@ -346,6 +347,7 @@ static void *run_dash(void *argument) {
     pthread_mutex_unlock(&stats_mutex);
     free(ca_owned);
     free(c);
+    atomic_store(&working, 0);
     return NULL;
 }
 
@@ -412,6 +414,7 @@ static void *run(void *argument) {
     free(frame);
     free(ca_owned);
     free(c);
+    atomic_store(&working, 0);
     return NULL;
 }
 
@@ -420,7 +423,11 @@ int stream_start(char *error, size_t max) {
     struct config *c = NULL;
     pthread_attr_t attr;
     int result = -1;
-    if (joinable) { snprintf(error, max, "already running"); goto out; }
+    if (joinable && atomic_load(&working)) { snprintf(error, max, "already running"); goto out; }
+    if (joinable) { /* it ended with an error: clear it away and start afresh */
+        pthread_join(worker, NULL);
+        joinable = 0;
+    }
     c = malloc(sizeof *c);
     if (!c) { snprintf(error, max, "out of memory"); goto out; }
     *c = config_get();
@@ -440,8 +447,10 @@ int stream_start(char *error, size_t max) {
     pthread_mutex_unlock(&stats_mutex);
     pthread_attr_init(&attr);
     pthread_attr_setstacksize(&attr, 512 * 1024);
+    atomic_store(&working, 1);
     if (pthread_create(&worker, &attr, dash ? run_dash : run, c)) {
         snprintf(error, max, "could not start the stream thread");
+        atomic_store(&working, 0);
         set_state(IDLE, NULL);
     } else {
         joinable = 1;
@@ -474,6 +483,8 @@ int stream_pause(int on, char *error, size_t max) {
     log_line("sending %s", on ? "paused" : "resumed");
     return 0;
 }
+
+int stream_running(void) { return atomic_load(&working); }
 
 /* Does not take control_mutex: status stays available while a stop is in progress. */
 int stream_active(void) {

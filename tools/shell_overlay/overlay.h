@@ -4,6 +4,7 @@
 #define SHELL_OVERLAY_H
 #include <stddef.h>
 #include <stdint.h>
+#include "hud_layout.h"
 
 /* Mono C API symbols resolved from libmonosgen-2.0.sprx inside SceShellUI. */
 #define OVERLAY_MONO(X)                                                                            \
@@ -124,20 +125,18 @@ struct ov_shared_state {
 
     /* Telemetry from GET /api/hud/state */
     int daemon_online;
-    char state[16];
+    char state[8]; /* READY, LIVE, PAUSED, WAIT, ERROR */
     char output[12];
     char format[32];
+    char resolution_fps[16];
     char privacy[12];
-    char hotkey[16];
     char hotkey_label[32];
-    char broadcast[128];
+    char watch_url[128];
     char panel[128];
-    char error[128];
+    char error[200];
     int64_t uptime;
-    int width;
-    int height;
     int fps_x10;
-    int kbps;
+    int mbps_x10;
     int64_t dropped;
     int queued;
     int queue_max;
@@ -174,64 +173,57 @@ struct ov_shared_state {
     volatile int ui_unloaded;
 };
 
+/* Pictures of the HUD; the names are in overlay_blob.c. */
+enum ov_asset {
+    OV_A_BG, OV_A_CARD_IDLE, OV_A_CARD_SEL, OV_A_CARD_CONF, OV_A_CARD_QUIT,
+    OV_A_STOP, OV_A_PLAY, OV_A_PAUSE, OV_A_LOCK, OV_A_QR, OV_A_STAT, OV_A_POWER,
+    OV_A_GREEN, OV_A_AMBER, OV_A_RED, OV_A_GRAY, OV_A_YT_DASH, OV_A_YT_RTMP, OV_A_BANNER, OV_A_SUB,
+    OV_ASSETS
+};
+
+/* A line of text: one ImageBox per glyph, made when first needed. */
+#define OV_RUN_MAX 80
+struct ov_run {
+    int made;
+    int top; /* the Y of all its boxes */
+    uint32_t box[OV_RUN_MAX];
+    int16_t x[OV_RUN_MAX];
+    uint8_t glyph[OV_RUN_MAX]; /* glyph + 1; 0: hidden */
+};
+enum ov_text {
+    OV_T_STATUS, OV_T_FORMAT, OV_T_TIMER, OV_T_RATE, OV_T_DROPS, OV_T_HINT, OV_T_BANNER, OV_T_SUB_TITLE,
+    OV_T_SUB_LINE,
+    OV_T_TILE = OV_T_SUB_LINE + SUB_LINES, /* two lines for every tile */
+    OV_RUNS = OV_T_TILE + 2 * OV_TILES
+};
+
 /* Widget tree GCHandles owned exclusively by SceShellUIMain inside PUI.Application.Update.
  * Every MonoObject is stored as a GC handle (never raw pointers) because Mono SGen moves objects! */
-#define OV_MAX_HANDLES 96
+#define OV_MAX_HANDLES 1200
 struct ov_ui_widgets {
     int built;
     int visible;
-    int use_images;
     uint32_t last_seq;
     int64_t last_paint_ms;
-    uint32_t handles[OV_MAX_HANDLES];
+    uint32_t handles[OV_MAX_HANDLES]; /* widgets, freed on every close */
     int handle_count;
+    /* ImageAssets, kept from the first use until the overlay is unloaded */
+    uint32_t asset[OV_ASSETS];
+    uint32_t glyph_asset[HUD_LIVE_FACES][HUD_GLYPHS];
 
     uint32_t scene_root;
     uint32_t root_panel;
+    uint32_t main_layer;
+    uint32_t sub_layer;
+    uint32_t banner_layer;
 
-    /* Preloaded ImageAssets (GCHandles) */
-    uint32_t img_card_idle;
-    uint32_t img_card_sel;
-    uint32_t img_card_conf;
-    uint32_t img_ico_stop;
-    uint32_t img_ico_play;
-    uint32_t img_ico_pause;
-    uint32_t img_dot_green;
-    uint32_t img_dot_amber;
-    uint32_t img_dot_red;
-    uint32_t img_dot_gray;
-
-    /* Top bar */
     uint32_t status_dot;
-    uint32_t status_label;
-    uint32_t format_label;
-    uint32_t timer_label;
-
-    /* 6 tiles */
-    uint32_t tile_border[OV_TILES];
-    uint32_t tile_bg[OV_TILES];
-    uint32_t tile_icon[OV_TILES];
-    uint32_t tile_title[OV_TILES];
-    uint32_t tile_sub[OV_TILES];
-
-    /* Confirmation / feedback banner */
-    uint32_t banner_panel;
-    uint32_t banner_label;
-
-    /* Bottom status bar */
-    uint32_t output_label;
-    uint32_t bitrate_label;
-    uint32_t drops_label;
+    uint32_t output_image;
     uint32_t vp9_dot;
     uint32_t opus_dot;
-
-    /* Hints bar */
-    uint32_t hints_label;
-
-    /* Subpanel (Link / QR or Telemetry) */
-    uint32_t sub_panel;
-    uint32_t sub_title;
-    uint32_t sub_lines[5];
+    uint32_t tile_bg[OV_TILES];
+    uint32_t tile_icon[OV_TILES];
+    struct ov_run runs[OV_RUNS];
 
     /* Reflected Mono metadata pointers (unmanaged, never moved by GC) */
     void *pui_img;
@@ -240,7 +232,6 @@ struct ov_ui_widgets {
     void *scene_cls;
     void *widget_cls;
     void *panel_cls;
-    void *label_cls;
     void *imagebox_cls;
     void *imageasset_cls;
     void *detach_method;

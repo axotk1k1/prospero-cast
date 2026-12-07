@@ -484,8 +484,8 @@ int main(void) {
         }
         static uint32_t diag_i = 0;
         if (++diag_i == 20 || diag_i == 50) {
-            say("diag: ticks=%u scene=%s img=%d open=%d vis=%d built=%d daemon=%d pad_h=0x%x icpt=%d [%s] err=%s",
-                snap.update_ticks, snap.ui.scene_name, snap.ui.use_images,
+            say("diag: ticks=%u scene=%s open=%d vis=%d built=%d daemon=%d pad_h=0x%x icpt=%d [%s] err=%s",
+                snap.update_ticks, snap.ui.scene_name,
                 snap.shared.open, snap.ui.visible, snap.ui.built, snap.shared.daemon_online,
                 (unsigned)snap.pad_handle, snap.pad_intercepted, snap.diag_info, snap.error);
         }

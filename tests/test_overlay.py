@@ -235,11 +235,24 @@ class Page(Base):
         code, hud_raw = self.request("/api/hud/state")
         self.assertEqual(code, 200)
         hud = json.loads(hud_raw)
-        for key in ("state", "output", "format", "uptime", "fps", "kbps", "dropped",
-                    "video", "audio", "privacy", "hotkey", "hotkey_mask", "hotkey_label", "broadcast", "panel"):
+        for key in ("state", "elapsed_sec", "resolution_fps", "bitrate_mbps", "drops", "visibility", "watch_url",
+                    "vp9_active", "opus_active", "hotkey_mask", "error", "output", "format", "hotkey",
+                    "hotkey_label", "panel", "fps", "queued", "queue", "backlog", "audio_backlog", "toggle_seq"):
             self.assertIn(key, hud, key)
+        self.assertEqual((hud["state"], hud["visibility"], hud["resolution_fps"], hud["format"]),
+                         ("READY", "private", "1080p60", "VP9 1080p60"))
+        self.assertEqual(hud["toggle_seq"], 0, "nothing has asked for the menu")
         self.assertEqual(hud["hotkey"], "touchpad")
         self.assertEqual(hud["hotkey_mask"], COMBO)
+        for path in ("/api/stream/stop", "/api/stop"):
+            self.assertEqual(self.request(path, {})[0], 200, path)
+        self.assertEqual(self.request("/api/config", {"output": "rtmp"})[0], 200)
+        code, answer = self.request("/api/stream/start", {})  # no key: refused, not unknown
+        self.assertEqual(code, 409)
+        self.assertIn("stream key", answer)
+        for privacy in ("unlisted", "public", "private"):
+            self.assertEqual(self.request("/api/config", {"privacy": privacy})[0], 200)
+            self.assertEqual(json.loads(self.request("/api/hud/state")[1])["visibility"], privacy)
         self.assertEqual(self.request("/api/overlay/open", {})[0], 404)
         self.assertEqual(self.request("/api/menu/toggle", {})[0], 409, "no controller thread without a controller")
         for source in (ROOT / "src").glob("*.c"):
