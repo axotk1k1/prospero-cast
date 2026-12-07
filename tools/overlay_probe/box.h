@@ -16,6 +16,10 @@
     X(mono_class_get_parent, void *, (void *))                                                     \
     X(mono_class_get_name, const char *, (void *))                                                 \
     X(mono_class_get_method_from_name, void *, (void *, const char *, int))                        \
+    X(mono_class_get_methods, void *, (void *, void **))                                           \
+    X(mono_method_get_name, const char *, (void *))                                                \
+    X(mono_method_signature, void *, (void *))                                                     \
+    X(mono_signature_get_param_count, uint32_t, (void *))                                          \
     X(mono_class_get_property_from_name, void *, (void *, const char *))                           \
     X(mono_property_get_set_method, void *, (void *))                                              \
     X(mono_compile_method, void *, (void *))                                                       \

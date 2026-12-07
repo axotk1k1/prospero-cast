@@ -132,10 +132,6 @@ static const char *merge(struct config *c, const char *json) {
     }
     if ((r = json_get(json, "kids", value, sizeof value)) < 0) return "bad flag";
     if (r) next.kids = !strcmp(value, "true");
-    if ((r = json_get(json, "pad_hook", value, sizeof value)) < 0) return "bad flag";
-    if (r) next.pad_hook = !strcmp(value, "true");
-    if ((r = json_get(json, "video_hook", value, sizeof value)) < 0) return "bad flag";
-    if (r) next.video_hook = !strcmp(value, "true");
     if ((r = json_get(json, "overlay_hotkey", value, sizeof value)) < 0) return "bad shortcut";
     if (r) {
         if (!hotkey_find(value)) return "unknown shortcut";
@@ -215,9 +211,9 @@ static int save(const struct config *c) {
     json_escape(description, sizeof description, c->description);
     int n = snprintf(text, sizeof text,
                      "{\"url\":\"%s\",\"key\":\"%s\",\"dash\":\"%s\",\"output\":\"%s\",\"title\":\"%s\","
-                     "\"description\":\"%s\",\"privacy\":\"%s\",\"kids\":%s,\"pad_hook\":%s,\"video_hook\":%s,\"overlay_hotkey\":\"%s\",\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}\n",
+                     "\"description\":\"%s\",\"privacy\":\"%s\",\"kids\":%s,\"overlay_hotkey\":\"%s\",\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}\n",
                      url, key, dash, c->output, title, description, c->privacy, c->kids ? "true" : "false",
-                     c->pad_hook ? "true" : "false", c->video_hook ? "true" : "false", c->overlay_hotkey, c->preset,
+                     c->overlay_hotkey, c->preset,
                      c->audio ? "true" : "false", c->volume, c->lang);
     if (n < 0 || (size_t)n >= sizeof text) return -1;
     return save_private(path, text, (size_t)n);

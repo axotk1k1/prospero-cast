@@ -21,10 +21,32 @@ static void fail(struct box_args *a, const char *what, const char *detail) {
     a->error[n] = 0;
 }
 
+static int str_eq(const char *a, const char *b) {
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
 static void *method(struct ui *u, void *type, const char *name, int count) {
     for (; type; type = u->a->mono_class_get_parent(type)) {
         void *m = u->a->mono_class_get_method_from_name(type, name, count);
         if (m) return m;
+    }
+    return 0;
+}
+
+static void *reflect_method(struct ui *u, void *type, const char *name, int count, uint32_t *out_argc) {
+    for (; type; type = u->a->mono_class_get_parent(type)) {
+        void *iter = 0, *m = 0;
+        while ((m = u->a->mono_class_get_methods(type, &iter)) != 0) {
+            const char *mn = u->a->mono_method_get_name(m);
+            if (!mn || !str_eq(mn, name)) continue;
+            void *sig = u->a->mono_method_signature(m);
+            uint32_t argc = sig ? u->a->mono_signature_get_param_count(sig) : 0;
+            if (count < 0 || (int)argc == count) {
+                if (out_argc) *out_argc = argc;
+                return m;
+            }
+        }
     }
     return 0;
 }
@@ -49,6 +71,28 @@ static int set(struct ui *u, void *type, void *object, const char *name, void *v
     void *setter = property ? u->a->mono_property_get_set_method(property) : 0;
     void *arguments[1] = {value};
     return invoke(u, setter, object, arguments, 0, name);
+}
+
+/* Removes or hides a widget using whichever method Sce.PlayStation.PUI.UI2.Widget exposes. */
+static int detach_widget(struct ui *u, void *widget_type, void *parent, void *panel) {
+    uint32_t argc = 0;
+    void *m = reflect_method(u, widget_type, "RemoveFromParent", 0, &argc);
+    if (m) return invoke(u, m, panel, 0, 0, "RemoveFromParent");
+    m = reflect_method(u, widget_type, "RemoveChild", 1, &argc);
+    if (m) {
+        void *args[1] = {panel};
+        return invoke(u, m, parent, args, 0, "RemoveChild");
+    }
+    m = reflect_method(u, widget_type, "RemoveChild", 2, &argc);
+    if (m) {
+        uint8_t dispose = 1;
+        void *args[2] = {panel, &dispose};
+        return invoke(u, m, parent, args, 0, "RemoveChild");
+    }
+    uint8_t hidden = 0;
+    if (set(u, widget_type, panel, "Visible", &hidden)) return 1;
+    float alpha = 0.0f;
+    return set(u, widget_type, panel, "Alpha", &alpha);
 }
 
 /* A new managed object whose constructor takes no arguments. */
@@ -135,7 +179,7 @@ static void show(struct ui *u) {
     if (invoke(u, method(u, widget_type, "AppendChild", 1), root, child, 0, "AppendChild")) {
         a->stage = BOX_SHOWN;
         for (uint32_t i = 0; i < a->seconds * 10; i++) a->usleep(100000);
-        if (invoke(u, method(u, widget_type, "RemoveChild", 1), root, child, 0, "RemoveChild")) a->stage = BOX_REMOVED;
+        if (detach_widget(u, widget_type, root, panel)) a->stage = BOX_REMOVED;
     }
     a->mono_gchandle_free(held);
 }

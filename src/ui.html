@@ -362,8 +362,6 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
     </section>
     <section class="card">
       <h2 data-t="padTitle"></h2>
-      <label class="check"><input id="padHook" type="checkbox"><span data-t="padHook"></span></label>
-      <label class="check"><input id="videoHook" type="checkbox"><span data-t="videoHook"></span></label>
       <label for="hotkey" data-t="hotkey"></label>
       <select id="hotkey"><option value="touchpad" data-t="key_touchpad"></option><option value="right" data-t="key_right"></option><option value="left" data-t="key_left"></option><option value="up" data-t="key_up"></option><option value="down" data-t="key_down"></option></select>
       <p class="note"><b id="padCombo"></b> <span data-t="padNote"></span></p>
@@ -420,7 +418,7 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
 <script>
 "use strict";
 const T={
-ru:{padTitle:"Комбинация геймпада в игре",padHook:"Перехватывать геймпад в запущенной игре (экспериментально)",videoHook:"Рисовать меню поверх кадра игры, если её буфер это позволяет (экспериментально; включите до запуска игры)",videoOn:"Рисование в кадре включено",videoOff:"Рисование в кадре выключено",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Меняет память игры; возможны её вылет или зависание консоли. Не включайте в сетевых играх.",padOn:"Перехват включён: подействует через 30 с после запуска игры",padOff:"Перехват выключен",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW 12.40",
+ru:{padTitle:"Комбинация геймпада для оверлея",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Синхронизируется с внутриигровым оверлеем в SceShellUI (память игр не изменяется).",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW 12.40",
 modeRtmp:"Проверка связи",modeTest:"цветные полосы, без игры",
 step1:"1. Аккаунт YouTube привязан",step1Url:"1. Задан Ingestion URL",
 step2:"2. Create → Начать новую запись",step3:"3. Идёт отправка DASH",
@@ -444,7 +442,7 @@ testNote:"Захват игры идёт только через DASH. По RTMP
 server:"Сервер",custom:"Свой RTMP сервер",keySaved:"Ключ сохранён. Оставьте пустым, чтобы не менять",keyNone:"Вставьте ключ трансляции",clearKey:"Удалить сохранённый ключ",
 quality:"Качество тестового сигнала",audio:"Звук включён",volume:"Громкость",show:"Показать",hide:"Скрыть",
 confirmQuit:"Остановить эфир и выгрузить ELF?",gone:"Процесс завершён. Чтобы запустить снова, отправьте ELF на PS5.",wait:"Подождите…"},
-en:{padTitle:"Controller shortcut in games",padHook:"Hook the controller in the running game (experimental)",videoHook:"Draw the menu into the game's frame where its buffer allows it (experimental; switch on before starting the game)",videoOn:"Drawing into the frame is on",videoOff:"Drawing into the frame is off",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Changes the game's memory; the game may crash or the console hang. Not for online games.",padOn:"Hook on: it takes effect 30 s after a game starts",padOff:"Hook off",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW 12.40",
+en:{padTitle:"Overlay controller shortcut",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Synced with the SceShellUI in-game overlay (game memory is not patched).",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW 12.40",
 modeRtmp:"Connection test",modeTest:"colour bars, not the game",
 step1:"1. YouTube Account Linked",step1Url:"1. Ingestion URL set",
 step2:"2. Press Create → Start Recording",step3:"3. Live DASH Uplink",
@@ -535,7 +533,7 @@ const privacy=()=>(document.querySelector("[name=privacy]:checked")||{value:"pri
 async function load(){
   const c=await (await fetch("/api/config")).json();
   lang=c.lang;output=c.output;keySet=c.key_set;dashHost=c.dash_host;
-  $("title").value=c.title;$("description").value=c.description;$("kids").checked=c.kids;$("padHook").checked=c.pad_hook;$("videoHook").checked=c.video_hook;$("hotkey").value=c.overlay_hotkey;
+  $("title").value=c.title;$("description").value=c.description;$("kids").checked=c.kids;$("hotkey").value=c.overlay_hotkey;
   all("[name=privacy]").forEach(e=>e.checked=e.value===c.privacy);
   $("url").value=c.url;$("preset").value=c.preset;$("audio").checked=c.audio;$("volume").value=c.volume;set($("volumeValue"),String(c.volume));
   syncServer();loaded=true;paint();
@@ -653,10 +651,6 @@ $("streamNew").addEventListener("click",()=>{if(confirm(t("confirmKey")))act(asy
 $("unlink").addEventListener("click",()=>{if(confirm(t("confirmUnlink")))act(async()=>{await post("/api/youtube/unlink")})});
 $("lang").addEventListener("click",()=>{lang=lang==="ru"?"en":"ru";paint();act(async()=>{await post("/api/config",{lang})})});
 $("title").addEventListener("input",counts);$("description").addEventListener("input",counts);
-$("padHook").addEventListener("change",e=>{e.stopPropagation();const on=$("padHook").checked;act(async()=>{try{await post("/api/config",{pad_hook:on})}catch(x){$("padHook").checked=!on;throw x}return t(on?"padOn":"padOff")})});
-$("padHook").addEventListener("input",e=>e.stopPropagation());
-$("videoHook").addEventListener("input",e=>e.stopPropagation());
-$("videoHook").addEventListener("change",e=>{e.stopPropagation();const on=$("videoHook").checked;act(async()=>{try{await post("/api/config",{video_hook:on})}catch(x){$("videoHook").checked=!on;throw x}return t(on?"videoOn":"videoOff")})});
 $("hotkey").addEventListener("input",e=>e.stopPropagation());
 $("hotkey").addEventListener("change",e=>{e.stopPropagation();const key=$("hotkey").value;act(async()=>{
   try{await post("/api/config",{overlay_hotkey:key})}catch(x){$("hotkey").value=status.hotkey;throw x}

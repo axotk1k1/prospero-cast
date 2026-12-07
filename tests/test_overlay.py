@@ -16,24 +16,6 @@ CHOICES = {"touchpad": TOUCHPAD, "right": RIGHT, "left": LEFT, "up": UP, "down":
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def simulate(case, name, *libraries):
-    (ROOT / "build").mkdir(exist_ok=True)
-    binary = ROOT / "build" / (name.replace("_", "-") + "-bin")
-    subprocess.run(["cc", "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-D_GNU_SOURCE", "-Itests/shim",
-                    "-Isrc", "-o", binary, f"tests/{name}.c", *libraries], cwd=ROOT, check=True)
-    out = subprocess.run([binary], capture_output=True, text=True, timeout=60)
-    case.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-    case.assertIn("all checks passed", out.stdout)
-
-
-class Hook(unittest.TestCase):
-    def test_game_is_hooked_and_given_back(self):
-        simulate(self, "hook_sim")
-
-    def test_menu_is_drawn_into_linear_buffers_only(self):
-        simulate(self, "hud_sim", "-lm", "-lpthread")
-
-
 class Controller(Base):
     """A daemon whose controller is a file."""
     def start_pad(self):
@@ -247,14 +229,24 @@ class Page(Base):
         self.assertIn('id="hotkey"', page)
         self.assertNotIn("overlayConsole", page)
         self.assertNotIn("L1+R1+◀", page + self.request("/overlay")[1])
-        for flag in ("pad_hook", "video_hook"):
-            self.assertFalse(json.loads(self.request("/api/config")[1])[flag], "off unless asked for")
-            self.assertEqual(self.request("/api/config", {flag: True})[0], 200)
-            self.assertTrue(json.loads(self.request("/api/config")[1])[flag])
+        cfg = json.loads(self.request("/api/config")[1])
+        self.assertNotIn("pad_hook", cfg)
+        self.assertNotIn("video_hook", cfg)
+        code, hud_raw = self.request("/api/hud/state")
+        self.assertEqual(code, 200)
+        hud = json.loads(hud_raw)
+        for key in ("state", "output", "format", "uptime", "fps", "kbps", "dropped",
+                    "video", "audio", "privacy", "hotkey", "hotkey_mask", "hotkey_label", "broadcast", "panel"):
+            self.assertIn(key, hud, key)
+        self.assertEqual(hud["hotkey"], "touchpad")
+        self.assertEqual(hud["hotkey_mask"], COMBO)
         self.assertEqual(self.request("/api/overlay/open", {})[0], 404)
         self.assertEqual(self.request("/api/menu/toggle", {})[0], 409, "no controller thread without a controller")
         for source in (ROOT / "src").glob("*.c"):
-            self.assertNotIn("LaunchWebBrowser", source.read_text(errors="replace"), source.name)
+            text = source.read_text(errors="replace")
+            self.assertNotIn("LaunchWebBrowser", text, source.name)
+            self.assertNotIn("pad_hook", text, source.name)
+            self.assertNotIn("video_overlay", text, source.name)
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg")

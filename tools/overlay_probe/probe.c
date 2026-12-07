@@ -124,24 +124,31 @@ static int call(pid_t pid, intptr_t function, intptr_t breakpoint, intptr_t stac
     uint64_t back = (uint64_t)breakpoint;
     if (pt_copyin(pid, &back, (intptr_t)now.r_rsp, sizeof back)) return -1;
     if (pt_setregs(pid, &now) || pt_continue(pid, 0)) return -1;
-    int outcome = -1;
+    int outcome = -1, stopped = 0;
     for (int i = 0; i < 500; i++) { /* five seconds */
         int status = 0;
         pid_t got = waitpid(pid, &status, WNOHANG);
         if (got < 0) break;
         if (got == pid) {
             if (!WIFSTOPPED(status)) break;
-            if (WSTOPSIG(status) == SIGTRAP && !pt_getregs(pid, &now) && (intptr_t)now.r_rip == breakpoint + 1) {
+            int sig = WSTOPSIG(status);
+            if (sig == SIGTRAP && !pt_getregs(pid, &now) && (intptr_t)now.r_rip == breakpoint + 1) {
                 *result = (long)now.r_rax;
                 outcome = 0;
+                stopped = 1;
                 break;
             }
-            if (pt_continue(pid, WSTOPSIG(status) == SIGSTOP ? 0 : WSTOPSIG(status))) break;
+            if (sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGFPE) {
+                say("remote call faulted (signal %d)", sig);
+                stopped = 1;
+                break;
+            }
+            if (pt_continue(pid, sig == SIGSTOP ? 0 : sig)) break;
             continue;
         }
         usleep(10000);
     }
-    if (outcome) { /* stop it again before the registers are put back */
+    if (!stopped) { /* stop it again before the registers are put back */
         kill(pid, SIGSTOP);
         waitpid(pid, 0, 0);
     }
@@ -149,22 +156,27 @@ static int call(pid_t pid, intptr_t function, intptr_t breakpoint, intptr_t stac
     return outcome;
 }
 
-/* Maps the blob and its arguments into the process and starts a thread on it. */
+/* Maps the blob and its arguments into the process and starts a thread on it.
+ * Code and data+stack are separate mappings, with code made executable first so that
+ * FreeBSD does not merge their vm_map entries and kernel_mprotect only touches code. */
 static intptr_t start_box(pid_t pid, const struct box_args *a, const struct thread_calls *t) {
     size_t code = (sizeof box_blob + 1 + PAGE - 1) & ~(size_t)(PAGE - 1);
-    size_t data = PAGE, stack = 4 * PAGE, total = code + data + stack;
+    size_t data = PAGE, stack = 4 * PAGE, rw_size = data + stack;
     intptr_t result = 0;
     if (pt_attach(pid)) { say("cannot attach: %s", strerror(errno)); return 0; }
-    intptr_t base = pt_mmap(pid, 0, total, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
-    if (base == -1 || (uintptr_t)base < 0x10000) { /* a failed call leaves an error number */ say("cannot map memory"); goto out; }
-    intptr_t args = base + (intptr_t)code, trap = base + (intptr_t)sizeof box_blob;
+    intptr_t base = pt_mmap(pid, 0, code, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    if (base == -1 || (uintptr_t)base < 0x10000) { say("cannot map code memory"); goto out; }
+    if (kernel_mprotect(pid, base, code, PROT_READ | PROT_WRITE | PROT_EXEC) ||
+        (kernel_get_vmem_protection(pid, base, code) & 5) != 5) { say("cannot make the code executable"); goto out; }
+    intptr_t rw = pt_mmap(pid, 0, rw_size, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    if (rw == -1 || (uintptr_t)rw < 0x10000) { say("cannot map data memory"); goto out; }
+    if ((kernel_get_vmem_protection(pid, rw, rw_size) & 3) != 3) { say("data memory is not writable"); goto out; }
+    intptr_t args = rw, trap = base + (intptr_t)sizeof box_blob;
     uint8_t int3 = 0xcc;
     if (pt_copyin(pid, box_blob, base, sizeof box_blob) || pt_copyin(pid, &int3, trap, 1) ||
         pt_copyin(pid, a, args, sizeof *a)) { say("cannot write into SceShellUI"); goto out; }
-    if (kernel_mprotect(pid, base, code, PROT_READ | PROT_EXEC) ||
-        (kernel_get_vmem_protection(pid, base, code) & 5) != 5) { say("cannot make the code executable"); goto out; }
     /* attr, thread and name live in the data page, past the arguments */
-    intptr_t attr = args + 0x700, thread = args + 0x800, name = args + 0x900, top = base + (intptr_t)total - 0x100;
+    intptr_t attr = args + 0x700, thread = args + 0x800, name = args + 0x900, top = rw + (intptr_t)rw_size - 0x100;
     uint64_t zero = 0;
     long r = -1;
     if (pt_copyin(pid, "cast-box", name, 9) || pt_copyin(pid, &zero, attr, sizeof zero)) goto out;

@@ -36,9 +36,7 @@ struct config {
     char description[DESCRIPTION_MAX];
     char privacy[10];   /* "private", "unlisted" or "public" */
     int kids;           /* the owner's "made for kids" declaration */
-    int pad_hook;       /* the owner lets the controller shortcut write into the running game */
     char overlay_hotkey[10]; /* an id of HOTKEYS */
-    int video_hook;     /* the owner lets the menu be drawn into the running game's frames */
     char preset[16];
     int audio, volume;
     char lang[4];

@@ -126,9 +126,9 @@ static void api_config(int fd) {
     int n = snprintf(body, sizeof body,
                      "{\"url\":\"%s\",\"output\":\"%s\",\"dash_host\":\"%s\",\"title\":\"%s\",\"description\":\"%s\","
                      "\"privacy\":\"%s\","
-                     "\"kids\":%s,\"pad_hook\":%s,\"video_hook\":%s,\"overlay_hotkey\":\"%s\",\"key_set\":%s,\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}",
+                     "\"kids\":%s,\"overlay_hotkey\":\"%s\",\"key_set\":%s,\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}",
                      url, c.output, host, title, description, c.privacy, c.kids ? "true" : "false",
-                     c.pad_hook ? "true" : "false", c.video_hook ? "true" : "false", c.overlay_hotkey, *c.key ? "true" : "false",
+                     c.overlay_hotkey, *c.key ? "true" : "false",
                      c.preset, c.audio ? "true" : "false", c.volume, c.lang);
     respond(fd, 200, "application/json", body, (size_t)n);
 }
@@ -155,6 +155,28 @@ int lan_address(char *out, size_t max) {
     if (s >= 0) close(s);
     if (!found && max) *out = 0;
     return found;
+}
+
+/* Compact JSON snapshot for the SceShellUI in-game HUD overlay (no log array). */
+static void api_hud_state(int fd) {
+    char stream[2048], yt[4096], broadcast_id[64] = "", broadcast_url[128] = "", host[INET_ADDRSTRLEN] = "",
+         panel[128] = "", format[32], body[4096];
+    if (!stream_status_json(stream, sizeof stream)) { reply(fd, 500, "status too long"); return; }
+    struct config c = config_get();
+    const struct hotkey *k = hotkey_find(c.overlay_hotkey);
+    if (!k) k = &HOTKEYS[0];
+    if (youtube_status_json(yt, sizeof yt)) (void)json_path(yt, "broadcast", broadcast_id, sizeof broadcast_id);
+    if (*broadcast_id) snprintf(broadcast_url, sizeof broadcast_url, "https://youtu.be/%s", broadcast_id);
+    if (lan_address(host, sizeof host)) snprintf(panel, sizeof panel, "http://%s:%d/overlay", host, serving);
+    if (!strcmp(c.output, "dash")) snprintf(format, sizeof format, "VP9 1080p60");
+    else snprintf(format, sizeof format, "RTMP %s", c.preset);
+    int n = snprintf(body, sizeof body,
+                     "{%s,\"output\":\"%s\",\"format\":\"%s\",\"privacy\":\"%s\","
+                     "\"hotkey\":\"%s\",\"hotkey_mask\":%u,\"hotkey_label\":\"%s\","
+                     "\"broadcast\":\"%s\",\"panel\":\"%s\"}",
+                     stream, c.output, format, c.privacy, k->id, k->mask, k->label, broadcast_url, panel);
+    if (n > 0 && (size_t)n < sizeof body) respond(fd, 200, "application/json", body, (size_t)n);
+    else reply(fd, 500, "hud state too long");
 }
 
 /* Where other devices reach the panel. */
@@ -245,6 +267,8 @@ static void route(int fd, const char *method, const char *path, const char *quer
         api_address(fd);
     } else if (get && !strcmp(path, "/api/status")) {
         api_status(fd);
+    } else if (get && !strcmp(path, "/api/hud/state")) {
+        api_hud_state(fd);
     } else if (get && !strcmp(path, "/api/config")) {
         api_config(fd);
     } else if (get && !strcmp(path, "/api/youtube")) {

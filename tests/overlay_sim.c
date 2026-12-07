@@ -40,6 +40,21 @@ static void *method_from_name(void *c, const char *n, int count) {
     if ((!strcmp(n, "AppendChild") || !strcmp(n, "RemoveChild")) && strcmp(t->name, "Widget")) return NULL;
     return made(n, t);
 }
+static void *class_get_methods(void *c, void **iter) {
+    struct thing *t = c;
+    if (strcmp(t->name, "Widget")) return NULL;
+    uintptr_t idx = (uintptr_t)*iter;
+    if (idx == 0) {
+        *iter = (void *)1;
+        struct thing *m = made("RemoveChild", t);
+        m->value[0] = 1.0f; /* param count = 1 */
+        return m;
+    }
+    return NULL;
+}
+static const char *method_get_name(void *m) { return ((struct thing *)m)->name; }
+static void *method_signature(void *m) { return m; }
+static uint32_t signature_get_param_count(void *sig) { return (uint32_t)((struct thing *)sig)->value[0]; }
 static void *property_from_name(void *c, const char *n) {
     struct thing *t = c;
     int own = !strcmp(n, "Text") || !strcmp(n, "TextColor") || !strcmp(n, "BackgroundColor");
@@ -104,6 +119,10 @@ int main(int argc, char **argv) {
     args.mono_assembly_get_image = assembly_get_image;
     SET(class_get_name);
     args.mono_class_get_method_from_name = method_from_name;
+    args.mono_class_get_methods = class_get_methods;
+    args.mono_method_get_name = method_get_name;
+    args.mono_method_signature = method_signature;
+    args.mono_signature_get_param_count = signature_get_param_count;
     args.mono_class_get_property_from_name = property_from_name;
     args.mono_property_get_set_method = set_method;
     SET(compile_method); SET(runtime_invoke); SET(object_new); SET(object_unbox); SET(object_get_class);

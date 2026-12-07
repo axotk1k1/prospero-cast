@@ -6,6 +6,7 @@
 #   make host     Linux build of the same daemon (needs system OpenSSL)
 #   make host-hevc  Linux daemon that replays an HEVC file (PS5STREAM_HEVC_FILE)
 #   make test     host end-to-end tests (needs python3, ffmpeg, openssl)
+#   make overlay        ProsperoCast in-game HUD overlay for SceShellUI (tools/shell_overlay)
 #   make overlay-probe  one-shot test of drawing from SceShellUI (tools/overlay_probe)
 #   make check    strings audit of the payload
 #   make deploy   PS5_HOST=<console address>
@@ -18,7 +19,7 @@ HOST_CC ?= cc
 CFLAGS  := -O2 -std=gnu11 -Wall -Wextra -Werror
 SOURCES := src/main.c src/log.c src/json.c src/config.c src/net.c src/rtmp.c src/webm.c src/dash.c \
            src/https.c src/youtube.c src/trust.c src/source_test.c src/stream.c src/probe.c src/http.c src/pad_hotkey.c src/menu.c
-HEADERS := src/app.h src/dash.h src/media.h src/net.h src/rtmp.h src/source.h src/stream.h src/webm.h src/https.h src/youtube.h src/pad_hotkey.h src/menu.h src/hud.h
+HEADERS := src/app.h src/dash.h src/media.h src/net.h src/rtmp.h src/source.h src/stream.h src/webm.h src/https.h src/youtube.h src/pad_hotkey.h src/menu.h
 PAGES   := build/ui.h build/overlay.h build/qr.h
 ELF     := prospero-cast.elf
 HOST    := build/prospero-cast-host
@@ -27,9 +28,10 @@ HOSTHEVC := build/prospero-cast-host-hevc
 DUMP    := ps5-capture-dump.elf
 SHMDUMP := ps5-shm-dump.elf
 SHMWATCH := ps5-shm-watch.elf
+OVERLAY := ps5-overlay.elf
 
-.PHONY: overlay-probe all dump shm-dump shm-watch host host-hevc test check deploy clean
-all: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+.PHONY: overlay overlay-probe all dump shm-dump shm-watch host host-hevc test check deploy clean
+all: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH)
 dump: $(DUMP)
 $(DUMP): tools/capture_dump.c
 	$(SDK_CC) $(CFLAGS) -o $@ tools/capture_dump.c -lkernel
@@ -60,6 +62,22 @@ ps5-overlay-probe.elf: $(OP_SOURCES) $(OP)/box.h $(OP)/pt.h build/box_blob.h
 	$(SDK_CC) $(CFLAGS) -Ibuild -o $@ $(OP_SOURCES) -lkernel
 overlay-probe: ps5-overlay-check.elf ps5-overlay-probe.elf
 
+# Full ProsperoCast in-game HUD overlay injected into SceShellUI (Mono PUI).
+SO := tools/shell_overlay
+OV_BLOB_CFLAGS := $(CFLAGS) -DOVERLAY_BLOB -ffreestanding -fno-builtin -fPIE -fno-stack-protector -fno-jump-tables \
+                  -fno-asynchronous-unwind-tables -mno-red-zone
+build/overlay_blob.o: $(SO)/overlay_blob.c $(SO)/overlay.h | build
+	$(SDK_CC) $(OV_BLOB_CFLAGS) -c -o $@ $(SO)/overlay_blob.c
+build/overlay_blob.elf: build/overlay_blob.o $(SO)/overlay.ld
+	ld.lld -pie --no-dynamic-linker -z norelro -T $(SO)/overlay.ld -o $@ build/overlay_blob.o
+build/overlay_blob.bin: build/overlay_blob.elf
+	llvm-objcopy -O binary --only-section=.text $< $@
+build/overlay_blob.h: build/overlay_blob.bin tools/embed.py
+	python3 tools/embed.py build/overlay_blob.bin $@ overlay_blob
+$(OVERLAY): $(SO)/loader.c $(OP)/pt.c $(OP)/pt.h $(SO)/overlay.h build/overlay_blob.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -o $@ $(SO)/loader.c $(OP)/pt.c -lkernel
+overlay: $(OVERLAY)
+
 build:
 	mkdir -p build
 build/ui.h: src/ui.html tools/embed.py | build
@@ -77,10 +95,9 @@ KERNEL_LOCKED := kernel_get_fw_version kernel_copyin kernel_copyout kernel_get_p
                  kernel_dynlib_dlsym kernel_dynlib_mapbase_addr
 KERNEL_WRAP := $(foreach f,$(KERNEL_LOCKED),-Wl,--wrap=$(f))
 
-$(ELF): $(SOURCES) src/source_capture.c src/pad_hook.c src/pad_hook.h src/game.c src/game.h src/hud.c src/video_overlay.c src/video_overlay.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/pad_hook.c src/game.c src/hud.c src/video_overlay.c src/kernel_lock.c \
-		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lpthread -ldl \
-		-lSceUserService
+$(ELF): $(SOURCES) src/source_capture.c src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/kernel_lock.c \
+		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lpthread -ldl
 
 $(HOST): $(SOURCES) src/media_file.c $(HEADERS) $(PAGES)
 	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(SOURCES) src/media_file.c -lssl -lcrypto -pthread -ldl
@@ -92,8 +109,9 @@ $(HOSTHEVC): $(SOURCES) src/media_none.c src/source_file.c src/hevc.c src/hevc.h
 
 test: $(HOST) $(HOSTHEVC)
 	python3 -m unittest discover -s tests -v
-check: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+check: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH)
 	python3 tools/check_strings.py $(ELF)
+	python3 tools/check_strings.py $(OVERLAY)
 	python3 tools/check_strings.py $(DUMP)
 	python3 tools/check_strings.py $(SHMDUMP)
 	python3 tools/check_strings.py $(SHMWATCH)
@@ -101,4 +119,4 @@ deploy: $(ELF)
 	@test -n "$(PS5_HOST)" || { echo "Set PS5_HOST"; exit 1; }
 	$(PS5_PAYLOAD_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p 9021 $(ELF)
 clean:
-	rm -rf build $(ELF) ps5-youtube-stream.elf $(DUMP) $(SHMDUMP) $(SHMWATCH) ps5-overlay-check.elf ps5-overlay-probe.elf
+	rm -rf build $(ELF) ps5-youtube-stream.elf $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH) ps5-overlay-check.elf ps5-overlay-probe.elf

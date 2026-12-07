@@ -1,12 +1,5 @@
 #include "menu.h"
 #include "app.h"
-#include "hud.h"
-#ifdef __PROSPERO__
-#include "video_overlay.h"
-#else
-static void video_show(const struct hud *h) { (void)h; } /* no game to draw into */
-static int video_can_draw(void) { return 0; }
-#endif
 #include "stream.h"
 #include "youtube.h"
 #include <pthread.h>
@@ -24,9 +17,7 @@ enum { GO, PAUSE, VISIBILITY, LINK, TELEMETRY, QUIT, TILES };
 
 static struct {
     int open, tile, confirm, due, port;
-    int drawn; /* the last view went to the screen, not into a notification */
-    int64_t pressed, shown, painted;
-    char note[96]; /* in the drawn menu, under the tiles */
+    int64_t pressed, shown;
 } m;
 static atomic_int stopping_stream;
 
@@ -61,35 +52,8 @@ static const char *state_word(const struct figures *f) {
 static void say(const char *ru, const char *en);
 static const char *tile_name(int tile, const struct figures *f, const struct config *c);
 
-/* Keeps the drawn menu (video_overlay.c) up to date. */
-static void paint(int64_t now) {
-    struct figures f = figures();
-    struct config c = config_get();
-    struct hud h;
-    memset(&h, 0, sizeof h);
-    snprintf(h.state, sizeof h.state, "%s", strstr(state_word(&f), "LIVE") ? "LIVE" : state_word(&f));
-    snprintf(h.format, sizeof h.format, "%s", !strcmp(c.output, "dash") ? "VP9 1080p60" : "RTMP test");
-    h.uptime = f.uptime;
-    h.drops = f.dropped;
-    h.mbps = f.kbps / 1000;
-    for (int i = 0; i < TILES; i++) snprintf(h.tiles[i], sizeof h.tiles[i], "%s", tile_name(i, &f, &c));
-    h.selected = m.tile;
-    h.confirm = m.confirm;
-    h.video = f.video;
-    h.audio = f.audio;
-    snprintf(h.note, sizeof h.note, "%s", m.note);
-    snprintf(h.hotkey, sizeof h.hotkey, "%s", hotkey_find(c.overlay_hotkey)->label);
-    video_show(&h);
-    m.painted = now;
-}
-
-/* An answer to an action: a notification, and a line in the drawn menu if that is up. */
+/* An answer to an action: a system notification. */
 static void say(const char *ru, const char *en) {
-    snprintf(m.note, sizeof m.note, "%s", en); /* the drawn letters are Latin */
-    if (m.open && video_can_draw()) {
-        log_line("menu: %s", en);
-        return;
-    }
     char a[900], b[900];
     snprintf(a, sizeof a, APP_TITLE " | %s", ru);
     snprintf(b, sizeof b, APP_TITLE " | %s", en);
@@ -110,11 +74,8 @@ static const char *tile_name(int tile, const struct figures *f, const struct con
 }
 
 static void view(int64_t now) {
-    paint(now);
     m.shown = now;
     m.due = 0;
-    m.drawn = video_can_draw();
-    if (m.drawn) return; /* it is on the screen */
     struct figures f = figures();
     struct config c = config_get();
     const char *dash = !strcmp(c.output, "dash") ? "VP9 1080p60" : "RTMP test";
@@ -141,21 +102,16 @@ int menu_is_open(void) { return m.open; }
 void menu_open(int64_t now) {
     m.open = 1;
     m.tile = m.confirm = 0;
-    m.note[0] = 0;
     m.pressed = now;
     log_line("menu opened");
     view(now);
-    /* Writing into the picture is no proof that it shows: say once that the menu is up. */
-    if (m.drawn) notify(APP_TITLE " | меню в кадре (○ закрыть)", APP_TITLE " | menu on screen (○ close)");
 }
 
 void menu_close(const char *by) {
     if (!m.open) return;
-    int drawn = video_can_draw();
     m.open = m.confirm = m.due = 0;
-    video_show(NULL);
     log_line("menu closed by %s", by);
-    if (!drawn) say("меню закрыто", "menu closed");
+    say("меню закрыто", "menu closed");
 }
 
 static void *stop_thread(void *unused) {
@@ -247,7 +203,6 @@ static void activate(int64_t now) {
 void menu_key(enum menu_key key, int64_t now) {
     if (!m.open) return;
     m.pressed = now;
-    m.note[0] = 0;
     if (key == KEY_CIRCLE) {
         if (!m.confirm) menu_close("circle");
         else {
@@ -261,13 +216,10 @@ void menu_key(enum menu_key key, int64_t now) {
         m.tile = (m.tile + (key == KEY_LEFT ? TILES - 1 : 1)) % TILES;
         m.due = 1;
     }
-    if (m.open) paint(now);
 }
 
 void menu_tick(int64_t now) {
     if (!m.open) return;
     if (now - m.pressed > IDLE_MS) menu_close("twenty seconds without a button");
-    else if (m.drawn && !video_can_draw()) view(now); /* drawing was given up */
-    else if (m.due && (video_can_draw() || (now - m.pressed >= REST_MS && now - m.shown >= GAP_MS))) view(now);
-    else if (now - m.painted >= 500) paint(now);
+    else if (m.due && now - m.pressed >= REST_MS && now - m.shown >= GAP_MS) view(now);
 }
