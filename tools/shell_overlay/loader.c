@@ -182,18 +182,20 @@ static size_t x64_insn_len(const uint8_t *p, size_t avail) {
 
 static size_t decode_prologue(const uint8_t *code, size_t max_len) {
     size_t total = 0;
-    while (total < 14 && total < max_len) {
+    while (total < 12 && total < max_len) {
         size_t step = x64_insn_len(code + total, max_len - total);
         if (!step) return 0;
         total += step;
     }
-    return total >= 14 && total <= 28 ? total : 0;
+    return total >= 12 && total <= 28 ? total : 0;
 }
 
-static void make_abs_jmp(uint8_t out[14], uint64_t dest) {
-    out[0] = 0xff; out[1] = 0x25;
-    out[2] = 0x00; out[3] = 0x00; out[4] = 0x00; out[5] = 0x00;
-    memcpy(out + 6, &dest, 8);
+/* 12-byte absolute jump using immediate operand (movabs rax, dest; jmp rax).
+ * Does NOT perform a data read from RIP, so it is safe inside PS5 XOTEXT (execute-only) segments. */
+static void make_abs_jmp(uint8_t out[12], uint64_t dest) {
+    out[0] = 0x48; out[1] = 0xb8;
+    memcpy(out + 2, &dest, 8);
+    out[10] = 0xff; out[11] = 0xe0;
 }
 
 static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *slot, intptr_t tramp_addr, const char *name) {
@@ -202,6 +204,16 @@ static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *sl
     if (kernel_proc_copyout(pid, (intptr_t)slot->target, orig, sizeof orig)) {
         say("hook %s: cannot read target 0x%llx", name, (unsigned long long)slot->target);
         return -1;
+    }
+    /* Follow 7-byte libScePad thunks: xor reg, reg (31 xx); jmp rel32 (e9 xx xx xx xx). */
+    if (orig[0] == 0x31 && orig[2] == 0xe9) {
+        int32_t rel = 0;
+        memcpy(&rel, orig + 3, 4);
+        slot->target = (uint64_t)((int64_t)slot->target + 7 + (int64_t)rel);
+        if (kernel_proc_copyout(pid, (intptr_t)slot->target, orig, sizeof orig)) {
+            say("hook %s: cannot read thunk target 0x%llx", name, (unsigned long long)slot->target);
+            return -1;
+        }
     }
     size_t n = decode_prologue(orig, sizeof orig);
     if (!n) {
@@ -213,7 +225,7 @@ static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *sl
     memset(tramp, 0x90, sizeof tramp);
     memcpy(tramp, orig, n);
     make_abs_jmp(tramp + n, slot->target + n);
-    if (kernel_proc_copyin(pid, tramp, tramp_addr, n + 14)) {
+    if (kernel_proc_copyin(pid, tramp, tramp_addr, n + 12)) {
         say("hook %s: cannot write trampoline", name);
         return -1;
     }
@@ -224,13 +236,13 @@ static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *sl
     kernel_proc_copyin(pid, &tramp_val, remote_slot + (intptr_t)offsetof(struct ov_hook_slot, trampoline), 8);
 
     intptr_t page = (intptr_t)slot->target & ~(intptr_t)(PAGE - 1);
-    size_t span = (((intptr_t)slot->target + 14) > (page + PAGE)) ? 2 * PAGE : PAGE;
+    size_t span = (((intptr_t)slot->target + 12) > (page + PAGE)) ? 2 * PAGE : PAGE;
     int prot = kernel_get_vmem_protection(pid, page, span);
     if (prot <= 0 || kernel_mprotect(pid, page, span, prot | PROT_WRITE)) {
         say("hook %s: cannot make target writable", name);
         return -1;
     }
-    uint8_t jmp[14];
+    uint8_t jmp[12];
     make_abs_jmp(jmp, slot->hook);
     if (kernel_proc_copyin(pid, jmp, (intptr_t)slot->target, sizeof jmp)) {
         say("hook %s: cannot patch target", name);
@@ -383,6 +395,7 @@ int main(void) {
     if (!remote) return 1;
 
     struct ov_hook_slot h_upd = {0}, h_ps = {0}, h_pr = {0};
+    int tried_upd = 0, tried_ps = 0, tried_pr = 0;
     uint32_t last_stage = 0;
 
     while (!got_signal) {
@@ -395,17 +408,20 @@ int main(void) {
             last_stage = snap.stage;
             say("stage=%u detach=%s update=%s", last_stage, snap.ui.detach_name, snap.update_sig);
         }
-        if (snap.update_hook.requested && !h_upd.installed) {
+        if (snap.update_hook.requested && !tried_upd) {
+            tried_upd = 1;
             h_upd = snap.update_hook;
             install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook),
                          &h_upd, tramp_base, "PUI.Application.Update");
         }
-        if (snap.pad_state_hook.requested && !h_ps.installed) {
+        if (snap.pad_state_hook.requested && !tried_ps) {
+            tried_ps = 1;
             h_ps = snap.pad_state_hook;
             install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, pad_state_hook),
                          &h_ps, tramp_base + TRAMP_SIZE, "scePadReadState");
         }
-        if (snap.pad_read_hook.requested && !h_pr.installed) {
+        if (snap.pad_read_hook.requested && !tried_pr) {
+            tried_pr = 1;
             h_pr = snap.pad_read_hook;
             install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, pad_read_hook),
                          &h_pr, tramp_base + 2 * TRAMP_SIZE, "scePadRead");

@@ -892,12 +892,12 @@ static void hook_update(void *a0, void *a1, void *a2, void *a3) {
     overlay_ui_tick(a);
 }
 
-static int hook_pad_state(int handle, void *data) {
+static int hook_pad_state(int handle, void *data, int flags) {
     struct overlay_args *a = ctx_args();
     int ret = -1;
     if (a && a->pad_state_hook.trampoline) {
-        int (*orig)(int, void *) = (int (*)(int, void *))(uintptr_t)a->pad_state_hook.trampoline;
-        ret = orig(handle, data);
+        int (*orig)(int, void *, int) = (int (*)(int, void *, int))(uintptr_t)a->pad_state_hook.trampoline;
+        ret = orig(handle, data, flags);
     }
     if (ret == 0 && data && a) {
         uint32_t *btn = (uint32_t *)data;
@@ -907,12 +907,12 @@ static int hook_pad_state(int handle, void *data) {
     return ret;
 }
 
-static int hook_pad_read(int handle, void *data, int count) {
+static int hook_pad_read(int handle, void *data, int count, int flags) {
     struct overlay_args *a = ctx_args();
     int ret = -1;
     if (a && a->pad_read_hook.trampoline) {
-        int (*orig)(int, void *, int) = (int (*)(int, void *, int))(uintptr_t)a->pad_read_hook.trampoline;
-        ret = orig(handle, data, count);
+        int (*orig)(int, void *, int, int) = (int (*)(int, void *, int, int))(uintptr_t)a->pad_read_hook.trampoline;
+        ret = orig(handle, data, count, flags);
     }
     if (ret > 0 && data && a) {
         uint32_t *btn = (uint32_t *)data;
