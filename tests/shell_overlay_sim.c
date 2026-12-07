@@ -76,8 +76,20 @@ static void *object_new(void *d, void *c) { (void)d; return mk(((struct obj *)c)
 static void *object_unbox(void *o) { return o; }
 static void *object_get_class(void *o) { return ((struct obj *)o)->type; }
 static void *string_new(void *d, const char *s) { (void)d; return mk(s, 0, 0); }
-static uint32_t gchandle_new(void *o, int p) { (void)o; (void)p; return 42; }
-static void gchandle_free(uint32_t h) { assert(h == 42); gchandle_freed++; }
+static void *gc_table[128];
+static uint32_t gc_next = 1;
+static uint32_t gchandle_new(void *o, int p) {
+    (void)p;
+    assert(gc_next < 128);
+    gc_table[gc_next] = o;
+    return gc_next++;
+}
+static void *gchandle_get_target(uint32_t h) { return h < 128 ? gc_table[h] : NULL; }
+static void gchandle_free(uint32_t h) {
+    assert(h > 0 && h < 128 && gc_table[h] != NULL);
+    gc_table[h] = NULL;
+    gchandle_freed++;
+}
 
 static int64_t fake_now_ms = 1000;
 static int fake_clock_gettime(int clk, struct ov_timespec *ts) {
@@ -114,6 +126,7 @@ int main(void) {
     a.mono_object_get_class = object_get_class;
     a.mono_string_new = string_new;
     a.mono_gchandle_new = gchandle_new;
+    a.mono_gchandle_get_target = gchandle_get_target;
     a.mono_gchandle_free = gchandle_free;
     a.usleep = fake_usleep;
     a.clock_gettime = fake_clock_gettime;
@@ -211,17 +224,17 @@ int main(void) {
     overlay_input_step(&a, OV_BTN_CIRCLE, 11800); overlay_input_step(&a, 0, 11850);
     assert(a.shared.subpanel == OV_SUB_NONE && a.shared.open == 1);
 
-    /* 8. 20-second idle auto-close */
+    /* 8. 20-second idle auto-close detaches and frees all GCHandles cleanly */
     fake_now_ms = 32000;
     overlay_ui_tick(&a);
-    assert(a.shared.open == 0 && a.ui.visible == 0);
+    assert(a.shared.open == 0 && a.ui.visible == 0 && a.ui.built == 0);
+    assert(remove_from_parent_called == 1);
+    assert(gchandle_freed > 10);
 
-    /* 9. Clean unload via RemoveFromParent + gchandle_free */
+    /* 9. Clean unload handshake */
     a.shared.unload_requested = 1;
     overlay_ui_tick(&a);
     assert(a.shared.ui_unloaded == 1);
-    assert(remove_from_parent_called == 1);
-    assert(gchandle_freed == 1);
 
     puts("all checks passed");
     return 0;

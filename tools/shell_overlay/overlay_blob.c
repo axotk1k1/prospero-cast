@@ -362,26 +362,39 @@ static void pui_append(struct mono_ctx *m, void *widget_cls, void *parent, void 
     mono_invoke(m, mono_method(m, widget_cls, "AppendChild", 1), parent, argv, 0, "AppendChild");
 }
 
-static void *make_panel(struct mono_ctx *m, struct ov_ui_widgets *u, void *parent,
-                        float x, float y, float w, float h, float r, float g, float b, float a) {
-    void *p = pui_new(m, u->panel_cls, "Panel");
-    if (!p) return 0;
-    pui_place(m, u->panel_cls, p, x, y, w, h);
-    pui_color(m, u->pui_img, u->panel_cls, p, "BackgroundColor", r, g, b, a);
-    if (parent) pui_append(m, u->widget_cls, parent, p);
-    return p;
+static uint32_t gc_track(struct mono_ctx *m, struct ov_ui_widgets *u, void *obj) {
+    if (!obj) return 0;
+    uint32_t h = m->a->mono_gchandle_new(obj, 0);
+    if (h && u->handle_count < OV_MAX_HANDLES) u->handles[u->handle_count++] = h;
+    return h;
 }
 
-static void *make_label(struct mono_ctx *m, struct ov_ui_widgets *u, void *parent,
-                        float x, float y, float w, float h, const char *text,
-                        float r, float g, float b, float a) {
+static void *gc_get(struct mono_ctx *m, uint32_t h) {
+    return h ? m->a->mono_gchandle_get_target(h) : 0;
+}
+
+static uint32_t make_panel(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
+                           float x, float y, float w, float h, float r, float g, float b, float a) {
+    void *p = pui_new(m, u->panel_cls, "Panel");
+    if (!p) return 0;
+    uint32_t ph = gc_track(m, u, p);
+    pui_place(m, u->panel_cls, gc_get(m, ph), x, y, w, h);
+    pui_color(m, u->pui_img, u->panel_cls, gc_get(m, ph), "BackgroundColor", r, g, b, a);
+    if (parent_h) pui_append(m, u->widget_cls, gc_get(m, parent_h), gc_get(m, ph));
+    return ph;
+}
+
+static uint32_t make_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
+                           float x, float y, float w, float h, const char *text,
+                           float r, float g, float b, float a) {
     void *l = pui_new(m, u->label_cls, "Label");
     if (!l) return 0;
-    pui_place(m, u->label_cls, l, x, y, w, h);
-    pui_text(m, u->label_cls, l, text);
-    pui_color(m, u->pui_img, u->label_cls, l, "TextColor", r, g, b, a);
-    if (parent) pui_append(m, u->widget_cls, parent, l);
-    return l;
+    uint32_t lh = gc_track(m, u, l);
+    pui_place(m, u->label_cls, gc_get(m, lh), x, y, w, h);
+    pui_text(m, u->label_cls, gc_get(m, lh), text);
+    pui_color(m, u->pui_img, u->label_cls, gc_get(m, lh), "TextColor", r, g, b, a);
+    if (parent_h) pui_append(m, u->widget_cls, gc_get(m, parent_h), gc_get(m, lh));
+    return lh;
 }
 
 /* Reflects Widget removal methods and PUI.Application.Update signature once at startup. */
@@ -484,29 +497,31 @@ static void poll_shell_gamepad(struct mono_ctx *m, int64_t now_ms) {
 }
 
 static void detach_from_scene(struct mono_ctx *m, struct ov_ui_widgets *u) {
-    if (!u->root_panel) return;
+    void *rp = gc_get(m, u->root_panel);
+    void *sr = gc_get(m, u->scene_root);
+    if (!rp) return;
     if (u->detach_kind == 1 && u->detach_method) {
-        mono_invoke(m, u->detach_method, u->root_panel, 0, 0, "RemoveFromParent");
-    } else if (u->detach_kind == 2 && u->detach_method && u->scene_root) {
-        void *argv[1] = {u->root_panel};
-        mono_invoke(m, u->detach_method, u->scene_root, argv, 0, "RemoveChild");
-    } else if (u->detach_kind == 3 && u->detach_method && u->scene_root) {
+        mono_invoke(m, u->detach_method, rp, 0, 0, "RemoveFromParent");
+    } else if (u->detach_kind == 2 && u->detach_method && sr) {
+        void *argv[1] = {rp};
+        mono_invoke(m, u->detach_method, sr, argv, 0, "RemoveChild");
+    } else if (u->detach_kind == 3 && u->detach_method && sr) {
         uint8_t dispose = 1;
-        void *argv[2] = {u->root_panel, &dispose};
-        mono_invoke(m, u->detach_method, u->scene_root, argv, 0, "RemoveChild");
+        void *argv[2] = {rp, &dispose};
+        mono_invoke(m, u->detach_method, sr, argv, 0, "RemoveChild");
     } else {
-        pui_visible(m, u->widget_cls, u->root_panel, 0);
+        pui_visible(m, u->widget_cls, rp, 0);
     }
     u->visible = 0;
 }
 
 static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
-    if (!u->root_panel) return;
     if (u->visible) detach_from_scene(m, u);
-    if (u->root_gchandle) {
-        m->a->mono_gchandle_free(u->root_gchandle);
-        u->root_gchandle = 0;
+    for (int i = 0; i < u->handle_count; i++) {
+        if (u->handles[i]) m->a->mono_gchandle_free(u->handles[i]);
+        u->handles[i] = 0;
     }
+    u->handle_count = 0;
     u->root_panel = 0;
     u->scene_root = 0;
     u->built = 0;
@@ -532,29 +547,28 @@ static int build_ui_tree(struct mono_ctx *m) {
                      scene, 0, &root, "RootWidget") || !root)
         return 0;
 
-    u->scene_root = root;
-    /* Full-screen transparent overlay root container (attached to scene_root only when open). */
+    u->scene_root = gc_track(m, u, root);
+    /* Full-screen transparent overlay root container (attached to scene_root when open). */
     u->root_panel = make_panel(m, u, 0, 0, 0, 1920, 1080, 0.0f, 0.0f, 0.0f, 0.0f);
     if (!u->root_panel) return 0;
-    u->root_gchandle = m->a->mono_gchandle_new(u->root_panel, 1);
 
     /* 1. Top Bar: Left pill (ProsperoCast | status | format) + Right pill (Timer). */
-    void *top_left = make_panel(m, u, u->root_panel, 220, 176, 820, 76, 0.06f, 0.08f, 0.16f, 0.92f);
+    uint32_t top_left = make_panel(m, u, u->root_panel, 220, 176, 820, 76, 0.06f, 0.08f, 0.16f, 0.92f);
     make_label(m, u, top_left, 24, 18, 60, 40, "((o))", 0.30f, 0.78f, 1.0f, 1.0f);
     make_label(m, u, top_left, 92, 18, 220, 40, "ProsperoCast", 1.0f, 1.0f, 1.0f, 1.0f);
     u->status_dot = make_panel(m, u, top_left, 332, 29, 18, 18, 0.45f, 0.55f, 0.70f, 1.0f);
     u->status_label = make_label(m, u, top_left, 362, 18, 160, 40, "READY", 0.95f, 0.97f, 1.0f, 1.0f);
     u->format_label = make_label(m, u, top_left, 540, 18, 260, 40, "VP9 1080p60", 0.80f, 0.86f, 0.95f, 1.0f);
 
-    void *top_right = make_panel(m, u, u->root_panel, 1440, 176, 260, 76, 0.06f, 0.08f, 0.16f, 0.92f);
+    uint32_t top_right = make_panel(m, u, u->root_panel, 1440, 176, 260, 76, 0.06f, 0.08f, 0.16f, 0.92f);
     u->timer_label = make_label(m, u, top_right, 36, 18, 190, 40, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
 
     /* 2. Main Card Deck with cyan-purple accent frame and 6 interactive tiles. */
-    void *deck_frame = make_panel(m, u, u->root_panel, 216, 282, 1488, 276, 0.28f, 0.46f, 0.96f, 0.85f);
-    void *deck = make_panel(m, u, deck_frame, 4, 4, 1480, 268, 0.05f, 0.08f, 0.17f, 0.90f);
+    uint32_t deck_frame = make_panel(m, u, u->root_panel, 216, 282, 1488, 276, 0.28f, 0.46f, 0.96f, 0.85f);
+    uint32_t deck = make_panel(m, u, deck_frame, 4, 4, 1480, 268, 0.05f, 0.08f, 0.17f, 0.90f);
 
-    static const char *const ICONS[OV_TILES] = {"[>]", "[||]", "[#]", "[QR]", "[|||]", "[X]"};
-    static const char *const TITLES[OV_TILES] = {"Go Live", "Pause Stream", "Private", "Link / QR", "Telemetry", "Quit ELF"};
+    static const char ICONS[OV_TILES][8] = {"[>]", "[||]", "[#]", "[QR]", "[|||]", "[X]"};
+    static const char TITLES[OV_TILES][16] = {"Go Live", "Pause Stream", "Private", "Link / QR", "Telemetry", "Quit ELF"};
 
     for (int i = 0; i < OV_TILES; i++) {
         float tx = 24.0f + (float)i * 242.0f;
@@ -568,11 +582,11 @@ static int build_ui_tree(struct mono_ctx *m) {
     /* 3. Confirmation / Feedback Banner (between deck and bottom bar, hidden by default). */
     u->banner_panel = make_panel(m, u, u->root_panel, 220, 566, 1480, 48, 0.14f, 0.26f, 0.52f, 0.94f);
     u->banner_label = make_label(m, u, u->banner_panel, 24, 8, 1432, 32, "", 1.0f, 0.95f, 0.70f, 1.0f);
-    pui_visible(m, u->widget_cls, u->banner_panel, 0);
+    pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
 
     /* 4. Bottom Status Bar: YouTube DASH | Bitrate & Drops | VP9 Ring | Opus 48k. */
-    void *bot = make_panel(m, u, u->root_panel, 220, 622, 1480, 88, 0.06f, 0.08f, 0.16f, 0.92f);
-    void *yt_badge = make_panel(m, u, bot, 28, 22, 56, 44, 0.90f, 0.12f, 0.16f, 1.0f);
+    uint32_t bot = make_panel(m, u, u->root_panel, 220, 622, 1480, 88, 0.06f, 0.08f, 0.16f, 0.92f);
+    uint32_t yt_badge = make_panel(m, u, bot, 28, 22, 56, 44, 0.90f, 0.12f, 0.16f, 1.0f);
     make_label(m, u, yt_badge, 18, 6, 28, 32, ">", 1.0f, 1.0f, 1.0f, 1.0f);
     u->output_label = make_label(m, u, bot, 98, 24, 260, 40, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -586,9 +600,9 @@ static int build_ui_tree(struct mono_ctx *m) {
     u->opus_dot = make_panel(m, u, bot, 1326, 35, 18, 18, 0.45f, 0.50f, 0.58f, 1.0f);
 
     /* 5. Bottom Key Hints Pill. */
-    void *hints = make_panel(m, u, u->root_panel, 360, 734, 1200, 56, 0.05f, 0.07f, 0.13f, 0.90f);
+    uint32_t hints = make_panel(m, u, u->root_panel, 360, 734, 1200, 56, 0.05f, 0.07f, 0.13f, 0.90f);
     u->hints_label = make_label(m, u, hints, 24, 10, 1152, 36,
-                                "< > Vybor  |  X OK  |  O Zakryt  |  L1+R1+Touchpad (2s) - skryt",
+                                "< > Select  |  X OK  |  O Close  |  Hold L1+R1+Touchpad (2s) - Hide",
                                 0.84f, 0.89f, 0.96f, 1.0f);
 
     /* 6. Subpanel overlay (Link / QR or Telemetry), hidden by default. */
@@ -597,7 +611,7 @@ static int build_ui_tree(struct mono_ctx *m) {
     for (int i = 0; i < 5; i++)
         u->sub_lines[i] = make_label(m, u, u->sub_panel, 32, 72.0f + (float)i * 34.0f, 1256, 32, "",
                                      0.92f, 0.95f, 1.0f, 1.0f);
-    pui_visible(m, u->widget_cls, u->sub_panel, 0);
+    pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 0);
 
     u->built = 1;
     u->visible = 0;
@@ -607,14 +621,13 @@ static int build_ui_tree(struct mono_ctx *m) {
 /* ---------- UI Refresh (runs strictly on SceShellUIMain inside Update hook) ---------- */
 static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_t now_ms) {
     struct ov_ui_widgets *u = &m->a->ui;
-    if (!u->built && !build_ui_tree(m)) return;
-
     if (!s->open) {
-        if (u->visible) detach_from_scene(m, u);
+        if (u->built) detach_root_widget(m, u);
         return;
     }
+    if (!u->built && !build_ui_tree(m)) return;
     if (!u->visible) {
-        pui_append(m, u->widget_cls, u->scene_root, u->root_panel);
+        pui_append(m, u->widget_cls, gc_get(m, u->scene_root), gc_get(m, u->root_panel));
         u->visible = 1;
     }
 
@@ -625,30 +638,30 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
 
     /* Status badge & dot */
     if (!s->daemon_online) {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.92f, 0.25f, 0.25f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "OFFLINE");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.92f, 0.25f, 0.25f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "OFFLINE");
     } else if (is_live) {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "LIVE");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "LIVE");
     } else if (is_paused) {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.96f, 0.62f, 0.05f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "PAUSED");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.96f, 0.62f, 0.05f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "PAUSED");
     } else if (is_error) {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.94f, 0.26f, 0.26f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "ERROR");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.94f, 0.26f, 0.26f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "ERROR");
     } else if (is_active) {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.30f, 0.70f, 1.0f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "WAIT");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.30f, 0.70f, 1.0f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "WAIT");
     } else {
-        pui_color(m, u->pui_img, u->panel_cls, u->status_dot, "BackgroundColor", 0.45f, 0.56f, 0.72f, 1.0f);
-        pui_text(m, u->label_cls, u->status_label, "READY");
+        pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->status_dot), "BackgroundColor", 0.45f, 0.56f, 0.72f, 1.0f);
+        pui_text(m, u->label_cls, gc_get(m, u->status_label), "READY");
     }
 
-    pui_text(m, u->label_cls, u->format_label, s->format[0] ? s->format : "VP9 1080p60");
+    pui_text(m, u->label_cls, gc_get(m, u->format_label), s->format[0] ? s->format : "VP9 1080p60");
 
     char buf[160];
     ov_fmt_uptime(buf, sizeof buf, s->uptime);
-    pui_text(m, u->label_cls, u->timer_label, buf);
+    pui_text(m, u->label_cls, gc_get(m, u->timer_label), buf);
 
     /* 6 Tiles */
     const char *vis_name = ov_streq(s->privacy, "public") ? "Public"
@@ -674,18 +687,18 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
         int sel = (i == s->selected);
         int conf = (i == s->confirm_tile && now_ms < s->confirm_until_ms);
         if (conf) {
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_border[i], "BackgroundColor", 0.98f, 0.68f, 0.14f, 1.0f);
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_bg[i], "BackgroundColor", 0.34f, 0.22f, 0.06f, 0.95f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.98f, 0.68f, 0.14f, 1.0f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.34f, 0.22f, 0.06f, 0.95f);
         } else if (sel) {
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_border[i], "BackgroundColor", 0.22f, 0.62f, 1.0f, 1.0f);
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_bg[i], "BackgroundColor", 0.10f, 0.28f, 0.64f, 0.95f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.22f, 0.62f, 1.0f, 1.0f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.10f, 0.28f, 0.64f, 0.95f);
         } else {
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_border[i], "BackgroundColor", 0.16f, 0.22f, 0.36f, 0.65f);
-            pui_color(m, u->pui_img, u->panel_cls, u->tile_bg[i], "BackgroundColor", 0.09f, 0.12f, 0.22f, 0.90f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_border[i]), "BackgroundColor", 0.16f, 0.22f, 0.36f, 0.65f);
+            pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->tile_bg[i]), "BackgroundColor", 0.09f, 0.12f, 0.22f, 0.90f);
         }
-        pui_text(m, u->label_cls, u->tile_icon[i], tile_icons[i]);
-        pui_text(m, u->label_cls, u->tile_title[i], tile_titles[i]);
-        pui_text(m, u->label_cls, u->tile_sub[i], conf ? "Press X again" : (i == OV_TILE_VISIBILITY ? "Visibility" : ""));
+        pui_text(m, u->label_cls, gc_get(m, u->tile_icon[i]), tile_icons[i]);
+        pui_text(m, u->label_cls, gc_get(m, u->tile_title[i]), tile_titles[i]);
+        pui_text(m, u->label_cls, gc_get(m, u->tile_sub[i]), conf ? "Press X again" : (i == OV_TILE_VISIBILITY ? "Visibility" : ""));
     }
 
     /* Confirmation / feedback banner */
@@ -696,57 +709,57 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
         ov_strcat(buf, sizeof buf, " (");
         ov_cat_u64(buf, sizeof buf, (uint64_t)(rem > 0 ? rem : 1));
         ov_strcat(buf, sizeof buf, "s)  |  O Cancel");
-        pui_text(m, u->label_cls, u->banner_label, buf);
-        pui_visible(m, u->widget_cls, u->banner_panel, 1);
+        pui_text(m, u->label_cls, gc_get(m, u->banner_label), buf);
+        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 1);
     } else if (s->note[0] && now_ms < s->note_until_ms) {
-        pui_text(m, u->label_cls, u->banner_label, s->note);
-        pui_visible(m, u->widget_cls, u->banner_panel, 1);
+        pui_text(m, u->label_cls, gc_get(m, u->banner_label), s->note);
+        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 1);
     } else {
-        pui_visible(m, u->widget_cls, u->banner_panel, 0);
+        pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
     }
 
     /* Bottom status bar */
-    pui_text(m, u->label_cls, u->output_label, ov_streq(s->output, "rtmp") ? "YouTube RTMP" : "YouTube DASH");
+    pui_text(m, u->label_cls, gc_get(m, u->output_label), ov_streq(s->output, "rtmp") ? "YouTube RTMP" : "YouTube DASH");
     ov_fmt_mbps(buf, sizeof buf, s->kbps);
-    pui_text(m, u->label_cls, u->bitrate_label, buf);
+    pui_text(m, u->label_cls, gc_get(m, u->bitrate_label), buf);
 
     buf[0] = 0;
     ov_cat_u64(buf, sizeof buf, (uint64_t)(s->dropped > 0 ? s->dropped : 0));
     ov_strcat(buf, sizeof buf, " Drops");
-    pui_text(m, u->label_cls, u->drops_label, buf);
+    pui_text(m, u->label_cls, gc_get(m, u->drops_label), buf);
 
-    if (s->video) pui_color(m, u->pui_img, u->panel_cls, u->vp9_dot, "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
-    else pui_color(m, u->pui_img, u->panel_cls, u->vp9_dot, "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
+    if (s->video) pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->vp9_dot), "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
+    else pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->vp9_dot), "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
 
-    if (s->audio) pui_color(m, u->pui_img, u->panel_cls, u->opus_dot, "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
-    else pui_color(m, u->pui_img, u->panel_cls, u->opus_dot, "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
+    if (s->audio) pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->opus_dot), "BackgroundColor", 0.13f, 0.90f, 0.42f, 1.0f);
+    else pui_color(m, u->pui_img, u->panel_cls, gc_get(m, u->opus_dot), "BackgroundColor", 0.40f, 0.46f, 0.55f, 1.0f);
 
     /* Hints pill with synced hotkey label */
     ov_strcpy(buf, sizeof buf, "< > Select  |  X OK  |  O Close  |  Hold ");
     ov_strcat(buf, sizeof buf, s->hotkey_label[0] ? s->hotkey_label : "L1+R1+Touchpad");
     ov_strcat(buf, sizeof buf, " (2s) - Hide");
-    pui_text(m, u->label_cls, u->hints_label, buf);
+    pui_text(m, u->label_cls, gc_get(m, u->hints_label), buf);
 
     /* Subpanel: Link / QR or Telemetry */
     if (s->subpanel == OV_SUB_LINK) {
-        pui_text(m, u->label_cls, u->sub_title, "Link / QR  —  ProsperoCast");
+        pui_text(m, u->label_cls, gc_get(m, u->sub_title), "Link / QR  —  ProsperoCast");
         ov_strcpy(buf, sizeof buf, "YouTube Live:  ");
         ov_strcat(buf, sizeof buf, s->broadcast[0] ? s->broadcast : "No active broadcast");
-        pui_text(m, u->label_cls, u->sub_lines[0], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[0]), buf);
 
         ov_strcpy(buf, sizeof buf, "Web Panel / QR:  ");
         ov_strcat(buf, sizeof buf, s->panel[0] ? s->panel : "http://<ps5-ip>:8083/overlay");
-        pui_text(m, u->label_cls, u->sub_lines[1], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[1]), buf);
 
         ov_strcpy(buf, sizeof buf, "Visibility:  ");
         ov_strcat(buf, sizeof buf, vis_name);
-        pui_text(m, u->label_cls, u->sub_lines[2], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[2]), buf);
 
-        pui_text(m, u->label_cls, u->sub_lines[3], "Open the Web Panel URL on a phone to scan the QR code.");
-        pui_text(m, u->label_cls, u->sub_lines[4], "Press O to return");
-        pui_visible(m, u->widget_cls, u->sub_panel, 1);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[3]), "Open the Web Panel URL on a phone to scan the QR code.");
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[4]), "Press O to return");
+        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 1);
     } else if (s->subpanel == OV_SUB_TELEMETRY) {
-        pui_text(m, u->label_cls, u->sub_title, "Telemetry  —  YouTube DASH & Capture Rings");
+        pui_text(m, u->label_cls, gc_get(m, u->sub_title), "Telemetry  —  YouTube DASH & Capture Rings");
 
         ov_strcpy(buf, sizeof buf, "Stream:  ");
         ov_strcat(buf, sizeof buf, s->state[0] ? s->state : "idle");
@@ -757,7 +770,7 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
         ov_strcat(buf, sizeof buf, mbps);
         ov_strcat(buf, sizeof buf, "  |  Capture: ");
         ov_strcat(buf, sizeof buf, fps);
-        pui_text(m, u->label_cls, u->sub_lines[0], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[0]), buf);
 
         ov_strcpy(buf, sizeof buf, "VP9 Ring:  ");
         ov_strcat(buf, sizeof buf, s->video ? "ACTIVE" : "IDLE");
@@ -768,7 +781,7 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
         ov_strcat(buf, sizeof buf, " (backlog ");
         ov_cat_u64(buf, sizeof buf, (uint64_t)(s->audio_backlog > 0 ? s->audio_backlog : 0));
         ov_strcat(buf, sizeof buf, ")");
-        pui_text(m, u->label_cls, u->sub_lines[1], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[1]), buf);
 
         ov_strcpy(buf, sizeof buf, "DASH Queue:  ");
         ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queued > 0 ? s->queued : 0));
@@ -776,16 +789,16 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
         ov_cat_u64(buf, sizeof buf, (uint64_t)(s->queue_max > 0 ? s->queue_max : 6));
         ov_strcat(buf, sizeof buf, "  |  Drops: ");
         ov_cat_u64(buf, sizeof buf, (uint64_t)(s->dropped > 0 ? s->dropped : 0));
-        pui_text(m, u->label_cls, u->sub_lines[2], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[2]), buf);
 
         ov_strcpy(buf, sizeof buf, "Error:  ");
         ov_strcat(buf, sizeof buf, s->error[0] ? s->error : "None");
-        pui_text(m, u->label_cls, u->sub_lines[3], buf);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[3]), buf);
 
-        pui_text(m, u->label_cls, u->sub_lines[4], "Press O to return");
-        pui_visible(m, u->widget_cls, u->sub_panel, 1);
+        pui_text(m, u->label_cls, gc_get(m, u->sub_lines[4]), "Press O to return");
+        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 1);
     } else {
-        pui_visible(m, u->widget_cls, u->sub_panel, 0);
+        pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 0);
     }
 }
 

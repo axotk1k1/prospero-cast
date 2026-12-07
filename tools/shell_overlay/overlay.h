@@ -30,6 +30,7 @@
     X(mono_object_get_class, void *, (void *))                                                     \
     X(mono_string_new, void *, (void *, const char *))                                             \
     X(mono_gchandle_new, uint32_t, (void *, int))                                                  \
+    X(mono_gchandle_get_target, void *, (uint32_t))                                                \
     X(mono_gchandle_free, void, (uint32_t))
 
 /* POSIX / libkernel functions resolved inside SceShellUI for the background network thread. */
@@ -172,49 +173,53 @@ struct ov_shared_state {
     volatile int ui_unloaded;
 };
 
-/* Widget tree handles owned exclusively by SceShellUIMain inside PUI.Application.Update. */
+/* Widget tree GCHandles owned exclusively by SceShellUIMain inside PUI.Application.Update.
+ * Every MonoObject is stored as a GC handle (never raw pointers) because Mono SGen moves objects! */
+#define OV_MAX_HANDLES 64
 struct ov_ui_widgets {
     int built;
     int visible;
     uint32_t last_seq;
     int64_t last_paint_ms;
-    uint32_t root_gchandle;
-    void *scene_root;
-    void *root_panel;
+    uint32_t handles[OV_MAX_HANDLES];
+    int handle_count;
+
+    uint32_t scene_root;
+    uint32_t root_panel;
 
     /* Top bar */
-    void *status_dot;
-    void *status_label;
-    void *format_label;
-    void *timer_label;
+    uint32_t status_dot;
+    uint32_t status_label;
+    uint32_t format_label;
+    uint32_t timer_label;
 
     /* 6 tiles */
-    void *tile_border[OV_TILES];
-    void *tile_bg[OV_TILES];
-    void *tile_icon[OV_TILES];
-    void *tile_title[OV_TILES];
-    void *tile_sub[OV_TILES];
+    uint32_t tile_border[OV_TILES];
+    uint32_t tile_bg[OV_TILES];
+    uint32_t tile_icon[OV_TILES];
+    uint32_t tile_title[OV_TILES];
+    uint32_t tile_sub[OV_TILES];
 
     /* Confirmation / feedback banner */
-    void *banner_panel;
-    void *banner_label;
+    uint32_t banner_panel;
+    uint32_t banner_label;
 
     /* Bottom status bar */
-    void *output_label;
-    void *bitrate_label;
-    void *drops_label;
-    void *vp9_dot;
-    void *opus_dot;
+    uint32_t output_label;
+    uint32_t bitrate_label;
+    uint32_t drops_label;
+    uint32_t vp9_dot;
+    uint32_t opus_dot;
 
     /* Hints bar */
-    void *hints_label;
+    uint32_t hints_label;
 
     /* Subpanel (Link / QR or Telemetry) */
-    void *sub_panel;
-    void *sub_title;
-    void *sub_lines[5];
+    uint32_t sub_panel;
+    uint32_t sub_title;
+    uint32_t sub_lines[5];
 
-    /* Reflected Mono types & methods */
+    /* Reflected Mono metadata pointers (unmanaged, never moved by GC) */
     void *pui_img;
     void *shell_img;
     void *layers_cls;
