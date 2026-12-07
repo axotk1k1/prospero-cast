@@ -418,6 +418,33 @@ static uint32_t make_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t
     return lh;
 }
 
+static void pui_set_font_size(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t lh, int size) {
+    void *obj = gc_get(m, lh);
+    if (!obj || !u->label_cls) return;
+    /* Try Label.FontSize (int) directly, else mutate Label.Font (UIFont) Size property. */
+    if (pui_set(m, u->label_cls, obj, "FontSize", &size)) return;
+    if (!m->a->mono_property_get_get_method) return;
+    void *prop = 0;
+    for (void *t = u->label_cls; t && !prop; t = m->a->mono_class_get_parent(t))
+        prop = m->a->mono_class_get_property_from_name(t, "Font");
+    void *getter = prop ? m->a->mono_property_get_get_method(prop) : 0;
+    if (!getter) return;
+    void *exc = 0;
+    void *font = m->a->mono_runtime_invoke(getter, obj, 0, &exc);
+    if (!font || exc) return;
+    void *fcls = m->a->mono_object_get_class(font);
+    if (fcls && pui_set(m, fcls, font, "Size", &size))
+        pui_set(m, u->label_cls, obj, "Font", font);
+}
+
+static uint32_t make_label_sz(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t parent_h,
+                              float x, float y, float w, float h, int font_sz, const char *text,
+                              float r, float g, float b, float a) {
+    uint32_t lh = make_label(m, u, parent_h, x, y, w, h, text, r, g, b, a);
+    if (lh && font_sz > 0) pui_set_font_size(m, u, lh, font_sz);
+    return lh;
+}
+
 static void pui_center_label(struct mono_ctx *m, struct ov_ui_widgets *u, uint32_t lh) {
     if (!lh) return;
     int center = 1; /* HorizontalAlignment.Center */
@@ -675,13 +702,13 @@ static int build_ui_tree(struct mono_ctx *m) {
 #define SW(w) ((float)(w) * 0.75f)
         make_imagebox(m, u, u->root_panel, SX(196), SY(156), SW(1528), SW(650), bg_asset);
 
-        /* Top bar labels */
-        make_label(m, u, u->root_panel, SX(296), SY(192), 160, 38, "Prospero", 1.0f, 1.0f, 1.0f, 1.0f);
-        make_label(m, u, u->root_panel, SX(472), SY(192), 85, 38, "Cast", 0.25f, 0.78f, 1.0f, 1.0f);
-        u->status_dot = make_imagebox(m, u, u->root_panel, SX(566), SY(202), SW(24), SW(24), u->img_dot_gray);
-        u->status_label = make_label(m, u, u->root_panel, SX(600), SY(192), 130, 38, "READY", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->format_label = make_label(m, u, u->root_panel, SX(754), SY(192), 230, 38, "VP9 1080p60", 0.85f, 0.90f, 0.98f, 1.0f);
-        u->timer_label = make_label(m, u, u->root_panel, SX(1504), SY(192), 150, 38, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
+        /* Top bar labels (compact 22px font) */
+        make_label_sz(m, u, u->root_panel, SX(296), SY(198), 140, 34, 22, "Prospero", 1.0f, 1.0f, 1.0f, 1.0f);
+        make_label_sz(m, u, u->root_panel, SX(438), SY(198), 75, 34, 22, "Cast", 0.25f, 0.78f, 1.0f, 1.0f);
+        u->status_dot = make_imagebox(m, u, u->root_panel, SX(562), SY(204), SW(22), SW(22), u->img_dot_gray);
+        u->status_label = make_label_sz(m, u, u->root_panel, SX(594), SY(198), 125, 34, 22, "READY", 0.96f, 0.98f, 1.0f, 1.0f);
+        u->format_label = make_label_sz(m, u, u->root_panel, SX(754), SY(198), 220, 34, 22, "VP9 1080p60", 0.85f, 0.90f, 0.98f, 1.0f);
+        u->timer_label = make_label_sz(m, u, u->root_panel, SX(1506), SY(198), 145, 34, 22, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
 
         /* 2. 6 Rounded Interactive Cards with crisp vector icons */
         uint32_t ico_lock  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_lock.png");
@@ -696,31 +723,31 @@ static int build_ui_tree(struct mono_ctx *m) {
             u->tile_bg[i] = make_imagebox(m, u, u->root_panel, SX(cx - 10.0f), SY(304.0f), SW(236.0f), SW(230.0f), u->img_card_idle);
             u->tile_border[i] = 0;
             u->tile_icon[i] = make_imagebox(m, u, u->root_panel, SX(cx + 68.0f), SY(336.0f), SW(80.0f), SW(80.0f), init_icons[i]);
-            u->tile_title[i] = make_label(m, u, u->root_panel, SX(cx + 2.0f), SY(430.0f), SW(212.0f), 44.0f, TITLES[i], 0.96f, 0.98f, 1.0f, 1.0f);
+            u->tile_title[i] = make_label_sz(m, u, u->root_panel, SX(cx + 2.0f), SY(436.0f), SW(212.0f), 38.0f, 22, TITLES[i], 0.96f, 0.98f, 1.0f, 1.0f);
             pui_center_label(m, u, u->tile_title[i]);
-            u->tile_sub[i] = make_label(m, u, u->root_panel, SX(cx + 2.0f), SY(484.0f), SW(212.0f), 28.0f, "", 0.98f, 0.85f, 0.45f, 1.0f);
+            u->tile_sub[i] = make_label_sz(m, u, u->root_panel, SX(cx + 2.0f), SY(480.0f), SW(212.0f), 26.0f, 17, "", 0.98f, 0.85f, 0.45f, 1.0f);
             pui_center_label(m, u, u->tile_sub[i]);
         }
 
         /* 3. Confirmation / Feedback Banner */
-        u->banner_panel = make_panel(m, u, u->root_panel, SX(260), SY(558), SW(1400), SW(44), 0.16f, 0.28f, 0.56f, 0.92f);
-        u->banner_label = make_label(m, u, u->banner_panel, 16, 2, SW(1360), 30, "", 1.0f, 0.95f, 0.72f, 1.0f);
+        u->banner_panel = make_panel(m, u, u->root_panel, SX(260), SY(558), SW(1400), SW(42), 0.16f, 0.28f, 0.56f, 0.92f);
+        u->banner_label = make_label_sz(m, u, u->banner_panel, 16, 4, SW(1360), 28, 20, "", 1.0f, 0.95f, 0.72f, 1.0f);
         pui_center_label(m, u, u->banner_label);
         pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
 
         /* 4. Bottom Status Bar labels & circular dots */
-        u->output_label = make_label(m, u, u->root_panel, SX(332), SY(612), 235, 38, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
-        u->bitrate_label = make_label(m, u, u->root_panel, SX(676), SY(596), 190, 30, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->drops_label = make_label(m, u, u->root_panel, SX(676), SY(630), 190, 28, "0 Drops", 0.68f, 0.76f, 0.88f, 1.0f);
-        make_label(m, u, u->root_panel, SX(1024), SY(612), 160, 38, "VP9 Ring", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->vp9_dot = make_imagebox(m, u, u->root_panel, SX(1224), SY(621), SW(24), SW(24), u->img_dot_gray);
-        make_label(m, u, u->root_panel, SX(1364), SY(612), 175, 38, "Opus 48k", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->opus_dot = make_imagebox(m, u, u->root_panel, SX(1572), SY(621), SW(24), SW(24), u->img_dot_gray);
+        u->output_label = make_label_sz(m, u, u->root_panel, SX(334), SY(616), 215, 34, 21, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
+        u->bitrate_label = make_label_sz(m, u, u->root_panel, SX(702), SY(596), 175, 28, 20, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
+        u->drops_label = make_label_sz(m, u, u->root_panel, SX(702), SY(634), 175, 26, 18, "0 Drops", 0.68f, 0.76f, 0.88f, 1.0f);
+        make_label_sz(m, u, u->root_panel, SX(1032), SY(616), 150, 34, 21, "VP9 Ring", 0.94f, 0.97f, 1.0f, 1.0f);
+        u->vp9_dot = make_imagebox(m, u, u->root_panel, SX(1214), SY(622), SW(22), SW(22), u->img_dot_gray);
+        make_label_sz(m, u, u->root_panel, SX(1372), SY(616), 160, 34, 21, "Opus 48k", 0.94f, 0.97f, 1.0f, 1.0f);
+        u->opus_dot = make_imagebox(m, u, u->root_panel, SX(1558), SY(622), SW(22), SW(22), u->img_dot_gray);
 
-        /* 5. Bottom Hints text aligned with X / O circles in hud_bg.png */
-        u->hints_label = make_label(m, u, u->root_panel, SX(582), SY(730), 760, 34,
-                                    "Select        Back     |   Hold L1+R1+Touchpad (2s) Hide",
-                                    0.88f, 0.92f, 0.98f, 1.0f);
+        /* 5. Bottom Hints text aligned with X / O circles in wider hud_bg.png */
+        u->hints_label = make_label_sz(m, u, u->root_panel, SX(512), SY(735), 740, 32, 19,
+                                       "Select         Back     |   Hold L1+R1+Touchpad (2s) Hide",
+                                       0.88f, 0.92f, 0.98f, 1.0f);
 #undef SX
 #undef SY
 #undef SW
@@ -761,10 +788,10 @@ static int build_ui_tree(struct mono_ctx *m) {
 
     /* 6. Subpanel overlay (Link / QR or Telemetry), scaled to 75%, hidden by default. */
     u->sub_panel = make_panel(m, u, u->root_panel, 450, 345, 1020, 195, 0.05f, 0.08f, 0.18f, 0.97f);
-    u->sub_title = make_label(m, u, u->sub_panel, 24, 14, 972, 34, "", 0.35f, 0.80f, 1.0f, 1.0f);
+    u->sub_title = make_label_sz(m, u, u->sub_panel, 24, 14, 972, 34, 22, "", 0.35f, 0.80f, 1.0f, 1.0f);
     for (int i = 0; i < 5; i++)
-        u->sub_lines[i] = make_label(m, u, u->sub_panel, 24, 54.0f + (float)i * 26.0f, 972, 26, "",
-                                     0.92f, 0.95f, 1.0f, 1.0f);
+        u->sub_lines[i] = make_label_sz(m, u, u->sub_panel, 24, 54.0f + (float)i * 26.0f, 972, 26, 19, "",
+                                        0.92f, 0.95f, 1.0f, 1.0f);
     pui_visible(m, u->widget_cls, gc_get(m, u->sub_panel), 0);
 
     u->built = 1;

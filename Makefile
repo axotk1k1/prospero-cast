@@ -95,9 +95,9 @@ KERNEL_LOCKED := kernel_get_fw_version kernel_copyin kernel_copyout kernel_get_p
                  kernel_dynlib_dlsym kernel_dynlib_mapbase_addr
 KERNEL_WRAP := $(foreach f,$(KERNEL_LOCKED),-Wl,--wrap=$(f))
 
-$(ELF): $(SOURCES) src/source_capture.c src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/kernel_lock.c \
-		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lpthread -ldl
+$(ELF): $(SOURCES) src/source_capture.c src/shell_overlay.c src/shell_overlay.h $(SO)/hud_gfx.c $(SO)/hud_gfx.h $(OP)/pt.c $(OP)/pt.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h build/overlay_blob.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/shell_overlay.c $(SO)/hud_gfx.c $(OP)/pt.c src/kernel_lock.c \
+		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lSceUserService -lpthread -ldl
 
 $(HOST): $(SOURCES) src/media_file.c $(HEADERS) $(PAGES)
 	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(SOURCES) src/media_file.c -lssl -lcrypto -pthread -ldl

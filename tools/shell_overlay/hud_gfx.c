@@ -281,39 +281,39 @@ static int gen_bg(const char *path) {
         for (int px = 90; px <= rx; px++) blend_px(&c, px, py, 1.0f, 1.0f, 1.0f, 1.0f);
     }
     draw_line(&c, 396, 450, 396, 504, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
-    /* Signal bars icon next to bitrate */
+    /* Signal bars icon next to bitrate (shifted right for YouTube DASH breathing room) */
     for (int b = 0; b < 4; b++) {
         float bh = 10.0f + (float)b * 6.0f;
-        draw_rbox_glass(&c, 430.0f + (float)b * 9.0f, 492.0f - bh, 5.0f, bh, 2.0f,
+        draw_rbox_glass(&c, 454.0f + (float)b * 9.0f, 492.0f - bh, 5.0f, bh, 2.0f,
                         0.78f, 0.85f, 0.96f, 0.95f, 0.78f, 0.85f, 0.96f, 0.78f, 0.85f, 0.96f, 0, 0);
     }
-    draw_line(&c, 712, 450, 712, 504, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
+    draw_line(&c, 728, 450, 728, 504, 1.5f, 0.55f, 0.65f, 0.85f, 0.35f);
     /* Cyan VP9 filmstrip icon */
-    draw_rbox_glass(&c, 766, 458, 48, 38, 6,
+    draw_rbox_glass(&c, 774, 458, 48, 38, 6,
                     0.06f, 0.76f, 0.96f, 0.95f, 0.25f, 0.90f, 1.0f, 0.06f, 0.76f, 0.96f, 0, 0);
     for (int py = 468; py <= 486; py++) {
         float t = fabsf((float)py - 477.0f) / 9.0f;
-        int rx = 785 + (int)((1.0f - t) * 12.0f);
-        for (int px = 785; px <= rx; px++) blend_px(&c, px, py, 0.05f, 0.08f, 0.16f, 1.0f);
+        int rx = 793 + (int)((1.0f - t) * 12.0f);
+        for (int px = 793; px <= rx; px++) blend_px(&c, px, py, 0.05f, 0.08f, 0.16f, 1.0f);
     }
     /* Purple Opus waveform icon */
     static const float wave[5] = {12, 26, 36, 22, 14};
     for (int b = 0; b < 5; b++) {
-        draw_rbox_glass(&c, 1110.0f + (float)b * 9.0f, 477.0f - wave[b] * 0.5f, 5.0f, wave[b], 2.5f,
+        draw_rbox_glass(&c, 1118.0f + (float)b * 9.0f, 477.0f - wave[b] * 0.5f, 5.0f, wave[b], 2.5f,
                         0.68f, 0.35f, 0.98f, 0.96f, 0.68f, 0.35f, 0.98f, 0.68f, 0.35f, 0.98f, 0, 0);
     }
 
-    /* 5. Bottom key hints pill (x=314, y=566, w=900, h=58, rx=29) */
-    draw_rbox_glass(&c, 314, 566, 900, 58, 29,
+    /* 5. Bottom key hints pill (wider: x=244, y=566, w=1040, h=58, rx=29) */
+    draw_rbox_glass(&c, 244, 566, 1040, 58, 29,
                     0.05f, 0.07f, 0.13f, 0.86f,
                     0.22f, 0.28f, 0.42f, 0.28f, 0.24f, 0.42f, 1.3f, 4.0f);
     /* Blue X circle */
-    draw_ring(&c, 362, 595, 13.0f, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
-    draw_line(&c, 356, 589, 368, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
-    draw_line(&c, 368, 589, 356, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
+    draw_ring(&c, 294, 595, 13.0f, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
+    draw_line(&c, 288, 589, 300, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
+    draw_line(&c, 300, 589, 288, 601, 2.2f, 0.35f, 0.65f, 1.0f, 0.95f);
     /* Red O circle */
-    draw_ring(&c, 540, 595, 13.0f, 2.2f, 0.95f, 0.32f, 0.36f, 0.95f);
-    draw_ring(&c, 540, 595, 7.0f, 2.0f, 0.95f, 0.32f, 0.36f, 0.95f);
+    draw_ring(&c, 472, 595, 13.0f, 2.2f, 0.95f, 0.32f, 0.36f, 0.95f);
+    draw_ring(&c, 472, 595, 7.0f, 2.0f, 0.95f, 0.32f, 0.36f, 0.95f);
 
     int err = save_png(path, &c);
     canvas_free(&c);

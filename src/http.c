@@ -26,6 +26,7 @@
 #include <time.h>
 #include <unistd.h>
 #ifdef __PROSPERO__
+#include "shell_overlay.h"
 #include <sys/sysctl.h>
 #include <sys/user.h>
 #endif
@@ -487,6 +488,9 @@ int http_serve(const char *dir, int port) {
     snprintf(en, sizeof en, APP_TITLE " " APP_VERSION ": web panel on port %d", port);
     notify(ru, en);
     pad_start(port, data_dir); /* only now: an older copy has let go of the port, and of the pad */
+#ifdef __PROSPERO__
+    shell_overlay_start(port);
+#endif
     int failures = 0;
     while (!atomic_load(&quitting)) {
         if (server < 0 || failures >= 10) { /* e.g. the network stack was reset in rest mode */
@@ -521,6 +525,9 @@ int http_serve(const char *dir, int port) {
         nanosleep(&pause, NULL);
     }
     pad_stop();
+#ifdef __PROSPERO__
+    shell_overlay_stop();
+#endif
     stream_stop();
     notify(APP_TITLE " выгружен", APP_TITLE " unloaded");
     return 0;
