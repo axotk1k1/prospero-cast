@@ -36,7 +36,7 @@ const struct preset PRESETS[4] = {
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static char path[600];
-static struct config current = {.url = "rtmp://a.rtmp.youtube.com/live2", .output = "rtmp", .overlay_hotkey = "touchpad", .preset = "720p30",
+static struct config current = {.url = "rtmp://a.rtmp.youtube.com/live2", .output = "dash", .overlay_hotkey = "touchpad", .preset = "720p30",
                                 .title = "PS5", .privacy = "private",
                                 .audio = 1, .volume = 100, .lang = "ru"};
 

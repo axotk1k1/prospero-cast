@@ -159,7 +159,7 @@ class Base(unittest.TestCase):
 class Streaming(Base):
     def run_stream(self, preset, width, height, fps, kbps, url, server_port, seconds=5):
         server, out = self.rtmp_server(server_port, preset + ".flv")
-        self.assertEqual(self.request("/api/config", {"url": url, "key": KEY, "preset": preset})[0], 200)
+        self.assertEqual(self.request("/api/config", {"output": "rtmp", "url": url, "key": KEY, "preset": preset})[0], 200)
         self.assertEqual(self.request("/api/start", {})[0], 200)
         wait(lambda: self.status()["state"] == "live", what="live state")
         time.sleep(seconds)
@@ -223,7 +223,7 @@ class Streaming(Base):
         self.daemon()
         proxy = TlsProxy(cert, key, free_port())
         self.addCleanup(proxy.server.close)
-        self.request("/api/config", {"url": f"rtmps://127.0.0.1:{proxy.port}/live", "key": KEY})
+        self.request("/api/config", {"output": "rtmp", "url": f"rtmps://127.0.0.1:{proxy.port}/live", "key": KEY})
         self.request("/api/start", {})
         wait(lambda: "certificate" in self.status()["error"], what="certificate error")
 
@@ -231,7 +231,7 @@ class Streaming(Base):
         self.daemon()
         port = free_port()
         server, _ = self.rtmp_server(port, "first.flv")
-        self.request("/api/config", {"url": f"rtmp://127.0.0.1:{port}/live", "key": KEY})
+        self.request("/api/config", {"output": "rtmp", "url": f"rtmp://127.0.0.1:{port}/live", "key": KEY})
         self.request("/api/start", {})
         wait(lambda: self.status()["state"] == "live", what="live state")
         server.kill()
@@ -276,7 +276,7 @@ class Streaming(Base):
                 pass
 
         threading.Thread(target=throttle, daemon=True).start()
-        self.request("/api/config", {"url": f"rtmp://127.0.0.1:{listener.getsockname()[1]}/live", "key": KEY})
+        self.request("/api/config", {"output": "rtmp", "url": f"rtmp://127.0.0.1:{listener.getsockname()[1]}/live", "key": KEY})
         self.request("/api/start", {})
         wait(lambda: self.status()["dropped"] > 30, 40, "dropped frames")
         status = self.status()
@@ -295,7 +295,7 @@ class Streaming(Base):
     def test_stop_while_server_is_silent(self):
         self.daemon()
         with socket.create_server(("127.0.0.1", 0)) as silent:
-            self.request("/api/config", {"url": f"rtmp://127.0.0.1:{silent.getsockname()[1]}/live", "key": KEY})
+            self.request("/api/config", {"output": "rtmp", "url": f"rtmp://127.0.0.1:{silent.getsockname()[1]}/live", "key": KEY})
             self.request("/api/start", {})
             time.sleep(1)
             started = time.monotonic()
@@ -306,7 +306,7 @@ class Streaming(Base):
 class Panel(Base):
     def test_config_keeps_key_secret_and_bound_to_server(self):
         self.daemon()
-        code, text = self.request("/api/config", {"key": KEY, "preset": "1080p60", "volume": 40, "audio": False})
+        code, text = self.request("/api/config", {"output": "rtmp", "key": KEY, "preset": "1080p60", "volume": 40, "audio": False})
         self.assertEqual(code, 200, text)
         shown = self.request("/api/config")[1]
         self.assertNotIn(KEY, shown)
@@ -315,9 +315,9 @@ class Panel(Base):
         self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(saved.read_text())["key"], KEY)
         # YouTube plain to TLS keeps the key; any other server forgets it.
-        self.request("/api/config", {"url": "rtmps://a.rtmps.youtube.com/live2", "key": ""})
+        self.request("/api/config", {"output": "rtmp", "url": "rtmps://a.rtmps.youtube.com/live2", "key": ""})
         self.assertTrue(json.loads(self.request("/api/config")[1])["key_set"])
-        self.request("/api/config", {"url": "rtmp://example.invalid/app"})
+        self.request("/api/config", {"output": "rtmp", "url": "rtmp://example.invalid/app"})
         self.assertFalse(json.loads(self.request("/api/config")[1])["key_set"])
         self.assertEqual(self.request("/api/start", {})[0], 409)
 
@@ -400,7 +400,7 @@ class Panel(Base):
 
     def test_restart_replaces_running_copy_and_settings_survive(self):
         first = self.daemon()
-        self.request("/api/config", {"key": KEY, "preset": "720p60"})
+        self.request("/api/config", {"output": "rtmp", "key": KEY, "preset": "720p60"})
         self.daemon()
         self.assertEqual(first.wait(timeout=15), 0)
         wait(lambda: self.try_status(), what="replacement")

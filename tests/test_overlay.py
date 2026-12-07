@@ -125,6 +125,7 @@ class Shortcut(Controller):
         self.assertEqual(json.loads(self.request("/api/config")[1])["overlay_hotkey"], "up")
 
     def test_menu_is_steered_and_closed(self):
+        self.assertEqual(self.request("/api/config", {"output": "rtmp"})[0], 200)
         self.tap(CROSS)
         self.assertNotIn("again", self.log(), "closed: buttons are the game's")
         self.open_menu()

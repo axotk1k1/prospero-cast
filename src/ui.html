@@ -285,6 +285,7 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
     </section>
     <div class="controls">
       <div class="status" role="status"><div id="state">…</div><div id="why" class="error"></div><div id="ytBroadcast" hidden><a id="ytStudio" target="_blank" rel="noopener noreferrer" data-t="studio"></a></div></div>
+      <div id="testWarn" class="error" data-t="testNote" hidden></div>
       <button id="start" class="big" type="button"><svg class="i" aria-hidden="true"><use href="#i-cast"/></svg>Go Live</button>
       <button id="stop" class="big" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Stop Stream</button>
       <button id="quit" class="quit" type="button"><svg class="i" aria-hidden="true"><use href="#i-power"/></svg>Quit Payload</button>
@@ -420,7 +421,7 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
 "use strict";
 const T={
 ru:{padTitle:"Комбинация геймпада в игре",padHook:"Перехватывать геймпад в запущенной игре (экспериментально)",videoHook:"Рисовать меню поверх кадра игры, если её буфер это позволяет (экспериментально; включите до запуска игры)",videoOn:"Рисование в кадре включено",videoOff:"Рисование в кадре выключено",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Меняет память игры; возможны её вылет или зависание консоли. Не включайте в сетевых играх.",padOn:"Перехват включён: подействует через 30 с после запуска игры",padOff:"Перехват выключен",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW 12.40",
-modeRtmp:"Fallback / Manual URL",modeTest:"только тестовый сигнал",
+modeRtmp:"Проверка связи",modeTest:"цветные полосы, без игры",
 step1:"1. Аккаунт YouTube привязан",step1Url:"1. Задан Ingestion URL",
 step2:"2. Create → Начать новую запись",step3:"3. Идёт отправка DASH",
 guideNote:"Формат клипов — WebM, 1080p. Запись длится до 60 минут.",
@@ -444,7 +445,7 @@ server:"Сервер",custom:"Свой RTMP сервер",keySaved:"Ключ с�
 quality:"Качество тестового сигнала",audio:"Звук включён",volume:"Громкость",show:"Показать",hide:"Скрыть",
 confirmQuit:"Остановить эфир и выгрузить ELF?",gone:"Процесс завершён. Чтобы запустить снова, отправьте ELF на PS5.",wait:"Подождите…"},
 en:{padTitle:"Controller shortcut in games",padHook:"Hook the controller in the running game (experimental)",videoHook:"Draw the menu into the game's frame where its buffer allows it (experimental; switch on before starting the game)",videoOn:"Drawing into the frame is on",videoOff:"Drawing into the frame is off",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Changes the game's memory; the game may crash or the console hang. Not for online games.",padOn:"Hook on: it takes effect 30 s after a game starts",padOff:"Hook off",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW 12.40",
-modeRtmp:"Fallback / Manual URL",modeTest:"test signal only",
+modeRtmp:"Connection test",modeTest:"colour bars, not the game",
 step1:"1. YouTube Account Linked",step1Url:"1. Ingestion URL set",
 step2:"2. Press Create → Start Recording",step3:"3. Live DASH Uplink",
 guideNote:"Clip format WebM, 1080p. A recording lasts up to 60 minutes.",
@@ -499,7 +500,7 @@ function paint(){
   all("#lang span").forEach(e=>e.className=e.dataset.lang===lang?"on":"");
   set($("state"),t(onAir?"onAir":s.state));$("state").className=s.state;
   set($("online"),!reachable?"Offline":s.state==="live"?"Live":"Online");$("online").className=reachable?"":"off";
-  $("start").hidden=on;$("stop").hidden=!on;
+  $("start").hidden=on;$("stop").hidden=!on;$("testWarn").hidden=dash;
   $("start").disabled=busy||ended;$("stop").disabled=busy||ended;
   $("probe").disabled=busy||on||ended;all(".quit").forEach(e=>e.disabled=busy||ended);$("menuToggle").disabled=busy||ended;
   ring("video",s.video,dash?"VP9 "+(s.width&&s.height<1000?s.width+"×"+s.height:"1080p60"):"H.264");

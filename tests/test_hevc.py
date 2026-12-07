@@ -23,7 +23,7 @@ class Hevc(Base):
         wait(self.try_status, what="web panel")
         port = free_port()
         server, out = self.rtmp_server(port, "hevc.flv")
-        self.request("/api/config", {"url": f"rtmp://127.0.0.1:{port}/live", "key": KEY, "preset": "720p60"})
+        self.request("/api/config", {"output": "rtmp", "url": f"rtmp://127.0.0.1:{port}/live", "key": KEY, "preset": "720p60"})
         self.request("/api/start", {})
         wait(lambda: self.status()["state"] == "live", what="live state")
         time.sleep(5)  # longer than the clip: it starts over
