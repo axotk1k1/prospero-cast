@@ -152,6 +152,13 @@ The PS5 build embeds the SDK's CA bundle. The Linux build uses the system trust 
 [docs/AUDIT.md](docs/AUDIT.md). Their output holds game picture and sound or system modules: keep it
 private and never commit it.
 
+## License
+
+ProsperoCast is free software under the [GNU General Public License](LICENSE), version 3 or (at your
+option) any later version. It comes with no warranty. The controller hook follows
+[LPZ Framegen](https://github.com/Lilpez/LPZ-Framegen), the tiled buffer layout
+[ps5-mvfg](https://github.com/Swordpdf/ps5-mvfg), both GPL-3.0.
+
 ## По-русски
 
 **Трансляция игры с PS5 на YouTube Live без входа в PSN** — фоновая нагрузка для взломанной PS5 с
