@@ -221,6 +221,7 @@ struct ov_ui_widgets {
     void *panel_cls;
     void *label_cls;
     void *detach_method;
+    void *gamepad_get_data; /* Sce.PlayStation.Core.Input.GamePad.GetData(int) */
     int detach_kind; /* 1=RemoveFromParent(0), 2=RemoveChild(1), 3=RemoveChild(2), 0=Visible/Alpha only */
     char detach_name[32];
 };

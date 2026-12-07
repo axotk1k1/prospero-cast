@@ -116,9 +116,8 @@ static int resolve(pid_t pid, struct overlay_args *a, struct thread_calls *t) {
                !a->sock_open + !a->sock_connect + !a->sock_send + !a->sock_recv + !a->sock_close +
                !t->attr_init + !t->attr_stack + !t->create;
 
-    /* Gamepad hooks inside SceShellUI (libScePad.sprx) — optional fallback if one is absent */
-    a->pad_state_hook.target = (uint64_t)symbol(pid, "libScePad.sprx", "scePadReadState");
-    a->pad_read_hook.target = (uint64_t)symbol(pid, "libScePad.sprx", "scePadRead");
+    /* Do NOT hook libScePad.sprx .text: its physical code pages are shared with running games!
+     * Gamepad input is read via Sce.PlayStation.Core.Input.GamePad.GetData inside SceShellUI. */
     return missing;
 }
 
@@ -394,8 +393,8 @@ int main(void) {
     intptr_t remote = start_overlay(shell, &a, &threads, &tramp_base);
     if (!remote) return 1;
 
-    struct ov_hook_slot h_upd = {0}, h_ps = {0}, h_pr = {0};
-    int tried_upd = 0, tried_ps = 0, tried_pr = 0;
+    struct ov_hook_slot h_upd = {0};
+    int tried_upd = 0, notified = 0;
     uint32_t last_stage = 0;
 
     while (!got_signal) {
@@ -414,21 +413,9 @@ int main(void) {
             install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook),
                          &h_upd, tramp_base, "PUI.Application.Update");
         }
-        if (snap.pad_state_hook.requested && !tried_ps) {
-            tried_ps = 1;
-            h_ps = snap.pad_state_hook;
-            install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, pad_state_hook),
-                         &h_ps, tramp_base + TRAMP_SIZE, "scePadReadState");
-        }
-        if (snap.pad_read_hook.requested && !tried_pr) {
-            tried_pr = 1;
-            h_pr = snap.pad_read_hook;
-            install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, pad_read_hook),
-                         &h_pr, tramp_base + 2 * TRAMP_SIZE, "scePadRead");
-        }
-        if (snap.stage == OV_STAGE_HOOKED && last_stage == OV_STAGE_HOOKED) {
+        if (snap.stage == OV_STAGE_HOOKED && !notified) {
+            notified = 1;
             notify("ProsperoCast HUD active (hold L1+R1+Touchpad 2s)");
-            last_stage = 99; /* notify once */
         }
         if (snap.done) {
             snap.error[sizeof snap.error - 1] = 0;
@@ -450,8 +437,6 @@ int main(void) {
     }
 
     restore_hook(shell, &h_upd, "PUI.Application.Update");
-    restore_hook(shell, &h_ps, "scePadReadState");
-    restore_hook(shell, &h_pr, "scePadRead");
     say("overlay unloaded cleanly");
     if (journal) fclose(journal);
     return 0;

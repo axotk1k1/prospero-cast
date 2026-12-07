@@ -428,7 +428,42 @@ static int reflect_shell_ui(struct mono_ctx *m) {
             ov_strcpy(m->a->update_sig, sizeof m->a->update_sig, "PUI.Application.Update");
         }
     }
+
+    /* Discover Sce.PlayStation.Core.Input.GamePad.GetData(int) for safe ShellUI-only pad polling. */
+    void *core_img = mono_img(m, "Sce.PlayStation.Core", "/system_ex/common_ex/lib/Sce.PlayStation.Core.dll");
+    void *gp_cls = core_img ? m->a->mono_class_from_name(core_img, "Sce.PlayStation.Core.Input", "GamePad") : 0;
+    if (gp_cls) {
+        uint32_t gp_argc = 0;
+        u->gamepad_get_data = mono_reflect_method(m, gp_cls, "GetData", 1, &gp_argc);
+    }
     return 1;
+}
+
+/* Maps Sce.PlayStation.Core.Input.GamePadButtons to libScePad OV_BTN_* bitmask. */
+static uint32_t psm_to_ov_buttons(uint32_t psm) {
+    uint32_t out = 0;
+    if (psm & 0x00000001u) out |= OV_BTN_LEFT;
+    if (psm & 0x00000002u) out |= OV_BTN_UP;
+    if (psm & 0x00000004u) out |= OV_BTN_RIGHT;
+    if (psm & 0x00000008u) out |= OV_BTN_DOWN;
+    if (psm & 0x00000040u) out |= OV_BTN_CIRCLE;
+    if (psm & 0x00000080u) out |= OV_BTN_CROSS;
+    if (psm & 0x00000400u) out |= OV_BTN_L1;
+    if (psm & 0x00000800u) out |= OV_BTN_R1;
+    if (psm & 0x00100000u) out |= OV_BTN_TOUCHPAD;
+    return out;
+}
+
+static void poll_shell_gamepad(struct mono_ctx *m, int64_t now_ms) {
+    void *fn = m->a->ui.gamepad_get_data;
+    if (!fn) return;
+    int dev = 0;
+    void *argv[1] = {&dev};
+    void *exc = 0;
+    void *boxed = m->a->mono_runtime_invoke(fn, 0, argv, &exc);
+    if (!boxed || exc) return;
+    uint32_t *fields = (uint32_t *)m->a->mono_object_unbox(boxed);
+    if (fields) (void)overlay_input_step(m->a, psm_to_ov_buttons(fields[0]), now_ms);
 }
 
 static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
@@ -744,6 +779,8 @@ void overlay_ui_tick(struct overlay_args *a) {
         return;
     }
 
+    poll_shell_gamepad(&m, now);
+
     /* Check auto-close (20s idle) and confirmation timeout (3s) on UI thread too. */
     struct ov_shared_state snap;
     spin_lock(&a->shared.lock);
@@ -881,7 +918,7 @@ int overlay_input_step(struct overlay_args *a, uint32_t buttons, int64_t now_ms)
     return mask;
 }
 
-/* ---------- Native Hook Trampoline Targets ---------- */
+/* ---------- Native Hook Trampoline Target ---------- */
 #ifdef OVERLAY_BLOB
 static void hook_update(void *a0, void *a1, void *a2, void *a3) {
     struct overlay_args *a = ctx_args();
@@ -890,36 +927,6 @@ static void hook_update(void *a0, void *a1, void *a2, void *a3) {
         orig(a0, a1, a2, a3);
     }
     overlay_ui_tick(a);
-}
-
-static int hook_pad_state(int handle, void *data, int flags) {
-    struct overlay_args *a = ctx_args();
-    int ret = -1;
-    if (a && a->pad_state_hook.trampoline) {
-        int (*orig)(int, void *, int) = (int (*)(int, void *, int))(uintptr_t)a->pad_state_hook.trampoline;
-        ret = orig(handle, data, flags);
-    }
-    if (ret == 0 && data && a) {
-        uint32_t *btn = (uint32_t *)data;
-        if (overlay_input_step(a, *btn, ov_now_ms(a)))
-            *btn &= ~OV_BTN_MENU_MASK;
-    }
-    return ret;
-}
-
-static int hook_pad_read(int handle, void *data, int count, int flags) {
-    struct overlay_args *a = ctx_args();
-    int ret = -1;
-    if (a && a->pad_read_hook.trampoline) {
-        int (*orig)(int, void *, int, int) = (int (*)(int, void *, int, int))(uintptr_t)a->pad_read_hook.trampoline;
-        ret = orig(handle, data, count, flags);
-    }
-    if (ret > 0 && data && a) {
-        uint32_t *btn = (uint32_t *)data;
-        if (overlay_input_step(a, *btn, ov_now_ms(a)))
-            *btn &= ~OV_BTN_MENU_MASK;
-    }
-    return ret;
 }
 #endif
 
@@ -1055,17 +1062,11 @@ void overlay_main(struct overlay_args *a) {
 
 #ifdef OVERLAY_BLOB
     a->update_hook.hook = (uint64_t)(uintptr_t)&hook_update;
-    a->pad_state_hook.hook = (uint64_t)(uintptr_t)&hook_pad_state;
-    a->pad_read_hook.hook = (uint64_t)(uintptr_t)&hook_pad_read;
     if (a->update_hook.target) a->update_hook.requested = 1;
-    if (a->pad_state_hook.target) a->pad_state_hook.requested = 1;
-    if (a->pad_read_hook.target) a->pad_read_hook.requested = 1;
 
-    /* Wait up to 5 seconds for loader to install trampolines. */
+    /* Wait up to 5 seconds for loader to install trampoline. */
     for (int i = 0; i < 500 && !a->stop_requested; i++) {
-        int u_ok = !a->update_hook.requested || a->update_hook.installed;
-        int p_ok = !a->pad_state_hook.requested || a->pad_state_hook.installed;
-        if (u_ok && p_ok) break;
+        if (!a->update_hook.requested || a->update_hook.installed) break;
         a->usleep(10000);
     }
 #endif
