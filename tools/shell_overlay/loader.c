@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #include <sys/user.h>
@@ -372,6 +373,7 @@ out:
 }
 
 int main(void) {
+    syscall(SYS_thr_set_name, -1, "ps5-overlay.elf");
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -405,7 +407,8 @@ int main(void) {
         }
         if (snap.stage != last_stage) {
             last_stage = snap.stage;
-            say("stage=%u detach=%s update=%s", last_stage, snap.ui.detach_name, snap.update_sig);
+            say("stage=%u detach=%s update=%s gp_found=%u ticks=%u",
+                last_stage, snap.ui.detach_name, snap.update_sig, snap.gp_found, snap.update_ticks);
         }
         if (snap.update_hook.requested && !tried_upd) {
             tried_upd = 1;
@@ -416,6 +419,12 @@ int main(void) {
         if (snap.stage == OV_STAGE_HOOKED && !notified) {
             notified = 1;
             notify("ProsperoCast HUD active (hold L1+R1+Touchpad 2s)");
+        }
+        static uint32_t diag_i = 0;
+        if (++diag_i == 20 || diag_i == 50) {
+            say("diag: ticks=%u gp_found=%u gp_raw=0x%x open=%d built=%d daemon=%d",
+                snap.update_ticks, snap.gp_found, snap.last_gp_raw,
+                snap.shared.open, snap.ui.built, snap.shared.daemon_online);
         }
         if (snap.done) {
             snap.error[sizeof snap.error - 1] = 0;

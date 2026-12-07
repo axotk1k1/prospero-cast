@@ -164,6 +164,8 @@ struct ov_shared_state {
     uint32_t hold_locked;
     uint32_t prev_buttons;
     int closing_mask;
+    int last_toggle_seq;
+    int toggle_seq_init;
 
     /* Shutdown handshake */
     volatile int unload_requested;
@@ -256,10 +258,13 @@ struct overlay_args {
     struct ov_shared_state shared;
     struct ov_ui_widgets ui;
 
-    /* Loader <-> blob handshake */
+    /* Loader <-> blob handshake & diagnostics */
     volatile uint32_t stage;
     volatile uint32_t stop_requested;
     volatile uint32_t done;
+    volatile uint32_t update_ticks;
+    volatile uint32_t gp_found;
+    volatile uint32_t last_gp_raw;
     char update_sig[64];
     char error[160];
 };

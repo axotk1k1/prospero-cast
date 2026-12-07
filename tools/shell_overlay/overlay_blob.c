@@ -239,6 +239,17 @@ void overlay_parse_hud_json(struct ov_shared_state *s, const char *json) {
     if (json_bool(json, "video", &flag)) s->video = flag;
     if (json_bool(json, "audio", &flag)) s->audio = flag;
     if (json_i64(json, "hotkey_mask", &num) && num > 0) s->hotkey_mask = (uint32_t)num;
+    if (json_i64(json, "toggle_seq", &num)) {
+        if (!s->toggle_seq_init) {
+            s->toggle_seq_init = 1;
+            s->last_toggle_seq = (int)num;
+        } else if ((int)num != s->last_toggle_seq) {
+            s->last_toggle_seq = (int)num;
+            s->open = !s->open;
+            s->subpanel = OV_SUB_NONE;
+            s->confirm_tile = -1;
+        }
+    }
     s->seq++;
 }
 
@@ -429,13 +440,15 @@ static int reflect_shell_ui(struct mono_ctx *m) {
         }
     }
 
-    /* Discover Sce.PlayStation.Core.Input.GamePad.GetData(int) for safe ShellUI-only pad polling. */
+    /* Discover GamePad.GetData(int) in Core or PUI assembly for ShellUI-only pad polling. */
     void *core_img = mono_img(m, "Sce.PlayStation.Core", "/system_ex/common_ex/lib/Sce.PlayStation.Core.dll");
     void *gp_cls = core_img ? m->a->mono_class_from_name(core_img, "Sce.PlayStation.Core.Input", "GamePad") : 0;
+    if (!gp_cls) gp_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI.Input", "GamePad");
     if (gp_cls) {
         uint32_t gp_argc = 0;
         u->gamepad_get_data = mono_reflect_method(m, gp_cls, "GetData", 1, &gp_argc);
     }
+    m->a->gp_found = u->gamepad_get_data ? 1 : 0;
     return 1;
 }
 
@@ -463,7 +476,10 @@ static void poll_shell_gamepad(struct mono_ctx *m, int64_t now_ms) {
     void *boxed = m->a->mono_runtime_invoke(fn, 0, argv, &exc);
     if (!boxed || exc) return;
     uint32_t *fields = (uint32_t *)m->a->mono_object_unbox(boxed);
-    if (fields) (void)overlay_input_step(m->a, psm_to_ov_buttons(fields[0]), now_ms);
+    if (fields) {
+        m->a->last_gp_raw = fields[0];
+        (void)overlay_input_step(m->a, psm_to_ov_buttons(fields[0]), now_ms);
+    }
 }
 
 static void detach_root_widget(struct mono_ctx *m, struct ov_ui_widgets *u) {
@@ -768,6 +784,7 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
 
 void overlay_ui_tick(struct overlay_args *a) {
     if (!a || a->shared.ui_unloaded) return;
+    a->update_ticks++;
     void *domain = a->mono_get_root_domain();
     if (!domain) return;
     struct mono_ctx m = {a, domain};

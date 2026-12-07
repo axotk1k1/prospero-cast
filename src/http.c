@@ -33,7 +33,7 @@
 #define REQUEST_MAX 16384
 #define CLIENTS_MAX 16 /* browsers open several idle connections ahead of use */
 
-static atomic_int quitting, clients;
+static atomic_int quitting, clients, hud_toggle_seq;
 void app_quit(void) { atomic_store(&quitting, 1); }
 static pthread_mutex_t probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char data_dir[512];
@@ -173,8 +173,9 @@ static void api_hud_state(int fd) {
     int n = snprintf(body, sizeof body,
                      "{%s,\"output\":\"%s\",\"format\":\"%s\",\"privacy\":\"%s\","
                      "\"hotkey\":\"%s\",\"hotkey_mask\":%u,\"hotkey_label\":\"%s\","
-                     "\"broadcast\":\"%s\",\"panel\":\"%s\"}",
-                     stream, c.output, format, c.privacy, k->id, k->mask, k->label, broadcast_url, panel);
+                     "\"broadcast\":\"%s\",\"panel\":\"%s\",\"toggle_seq\":%d}",
+                     stream, c.output, format, c.privacy, k->id, k->mask, k->label, broadcast_url, panel,
+                     atomic_load(&hud_toggle_seq));
     if (n > 0 && (size_t)n < sizeof body) respond(fd, 200, "application/json", body, (size_t)n);
     else reply(fd, 500, "hud state too long");
 }
@@ -301,8 +302,16 @@ static void route(int fd, const char *method, const char *path, const char *quer
             else if (stream_pause(!strcmp(on, "true"), error, sizeof error)) reply(fd, 409, error);
             else reply(fd, 200, NULL);
         } else if (!strcmp(path, "/api/menu/toggle")) {
+#ifdef __PROSPERO__
+            atomic_fetch_add(&hud_toggle_seq, 1);
+            reply(fd, 200, NULL);
+#else
             if (pad_menu_toggle()) reply(fd, 409, "the controller thread is not running");
-            else reply(fd, 200, NULL);
+            else {
+                atomic_fetch_add(&hud_toggle_seq, 1);
+                reply(fd, 200, NULL);
+            }
+#endif
         } else if (!strcmp(path, "/api/quit")) {
             reply(fd, 200, NULL);
             atomic_store(&quitting, 1);
