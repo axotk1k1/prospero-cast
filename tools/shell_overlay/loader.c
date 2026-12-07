@@ -83,6 +83,32 @@ static int get_active_user_id(void) {
     return uid;
 }
 
+/* Cleanly stops any older ps5-overlay.elf so it detaches its HUD and restores hooks first. */
+static void stop_existing_overlays(void) {
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
+    size_t size = 0;
+    if (sysctl(mib, 4, NULL, &size, NULL, 0) || !size) return;
+    size += size / 3;
+    char *list = malloc(size);
+    int found = 0;
+    if (list && !sysctl(mib, 4, list, &size, NULL, 0)) {
+        pid_t me = getpid();
+        for (size_t at = 0; at + sizeof(int) <= size;) {
+            const struct kinfo_proc *p = (const struct kinfo_proc *)(list + at);
+            if (p->ki_structsize <= 0 || at + (size_t)p->ki_structsize > size) break;
+            at += (size_t)p->ki_structsize;
+            if (p->ki_pid != me &&
+                (!strncmp(p->ki_comm, "ps5-overlay", 11) || !strncmp(p->ki_tdname, "ps5-overlay", 11))) {
+                say("stopping previous overlay instance pid %d", (int)p->ki_pid);
+                kill(p->ki_pid, SIGTERM);
+                found++;
+            }
+        }
+    }
+    free(list);
+    if (found) usleep(1500000); /* give old instance(s) time to detach widgets and restore hook */
+}
+
 static pid_t find_shell(void) {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
     size_t size = 0;
@@ -410,6 +436,7 @@ int main(void) {
     mkdir("/user/data/ps5-stream", 0755);
     journal = fopen("/user/data/ps5-stream/shell_overlay.log", "w");
     say("ProsperoCast SceShellUI overlay, firmware 0x%08x", kernel_get_fw_version());
+    stop_existing_overlays();
     if (hud_gfx_generate("/user/data/ps5-stream")) say("warning: could not generate HUD PNG assets");
     else say("HUD PNG assets generated in /user/data/ps5-stream");
 

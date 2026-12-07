@@ -676,10 +676,10 @@ static int build_ui_tree(struct mono_ctx *m) {
         make_imagebox(m, u, u->root_panel, SX(196), SY(156), SW(1528), SW(650), bg_asset);
 
         /* Top bar labels */
-        make_label(m, u, u->root_panel, SX(306), SY(192), 140, 38, "Prospero", 1.0f, 1.0f, 1.0f, 1.0f);
-        make_label(m, u, u->root_panel, SX(456), SY(192), 80, 38, "Cast", 0.25f, 0.78f, 1.0f, 1.0f);
-        u->status_dot = make_imagebox(m, u, u->root_panel, SX(558), SY(202), SW(24), SW(24), u->img_dot_gray);
-        u->status_label = make_label(m, u, u->root_panel, SX(592), SY(192), 120, 38, "READY", 0.96f, 0.98f, 1.0f, 1.0f);
+        make_label(m, u, u->root_panel, SX(296), SY(192), 160, 38, "Prospero", 1.0f, 1.0f, 1.0f, 1.0f);
+        make_label(m, u, u->root_panel, SX(472), SY(192), 85, 38, "Cast", 0.25f, 0.78f, 1.0f, 1.0f);
+        u->status_dot = make_imagebox(m, u, u->root_panel, SX(566), SY(202), SW(24), SW(24), u->img_dot_gray);
+        u->status_label = make_label(m, u, u->root_panel, SX(600), SY(192), 130, 38, "READY", 0.96f, 0.98f, 1.0f, 1.0f);
         u->format_label = make_label(m, u, u->root_panel, SX(754), SY(192), 230, 38, "VP9 1080p60", 0.85f, 0.90f, 0.98f, 1.0f);
         u->timer_label = make_label(m, u, u->root_panel, SX(1504), SY(192), 150, 38, "00:00:00", 1.0f, 1.0f, 1.0f, 1.0f);
 
@@ -689,16 +689,16 @@ static int build_ui_tree(struct mono_ctx *m) {
         uint32_t ico_stat  = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_stat.png");
         uint32_t ico_power = load_image_asset(m, u, "/user/data/ps5-stream/hud_ico_power.png");
         uint32_t init_icons[OV_TILES] = {u->img_ico_play, u->img_ico_pause, ico_lock, ico_qr, ico_stat, ico_power};
-        static const char TITLES[OV_TILES][16] = {"Go Live", "Pause\nStream", "Private", "Link / QR", "Telemetry", "Quit ELF"};
+        static const char TITLES[OV_TILES][16] = {"Go Live", "Pause", "Private", "Link / QR", "Telemetry", "Quit ELF"};
 
         for (int i = 0; i < OV_TILES; i++) {
             float cx = 240.0f + (float)i * 242.0f;
             u->tile_bg[i] = make_imagebox(m, u, u->root_panel, SX(cx - 10.0f), SY(304.0f), SW(236.0f), SW(230.0f), u->img_card_idle);
             u->tile_border[i] = 0;
             u->tile_icon[i] = make_imagebox(m, u, u->root_panel, SX(cx + 68.0f), SY(336.0f), SW(80.0f), SW(80.0f), init_icons[i]);
-            u->tile_title[i] = make_label(m, u, u->root_panel, SX(cx + 4.0f), SY(426.0f), SW(208.0f), 64.0f, TITLES[i], 0.96f, 0.98f, 1.0f, 1.0f);
+            u->tile_title[i] = make_label(m, u, u->root_panel, SX(cx + 2.0f), SY(430.0f), SW(212.0f), 44.0f, TITLES[i], 0.96f, 0.98f, 1.0f, 1.0f);
             pui_center_label(m, u, u->tile_title[i]);
-            u->tile_sub[i] = make_label(m, u, u->root_panel, SX(cx + 4.0f), SY(488.0f), SW(208.0f), 28.0f, "", 0.98f, 0.85f, 0.45f, 1.0f);
+            u->tile_sub[i] = make_label(m, u, u->root_panel, SX(cx + 2.0f), SY(484.0f), SW(212.0f), 28.0f, "", 0.98f, 0.85f, 0.45f, 1.0f);
             pui_center_label(m, u, u->tile_sub[i]);
         }
 
@@ -709,16 +709,16 @@ static int build_ui_tree(struct mono_ctx *m) {
         pui_visible(m, u->widget_cls, gc_get(m, u->banner_panel), 0);
 
         /* 4. Bottom Status Bar labels & circular dots */
-        u->output_label = make_label(m, u, u->root_panel, SX(336), SY(612), 200, 38, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
-        u->bitrate_label = make_label(m, u, u->root_panel, SX(676), SY(596), 180, 30, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
-        u->drops_label = make_label(m, u, u->root_panel, SX(676), SY(630), 180, 28, "0 Drops", 0.68f, 0.76f, 0.88f, 1.0f);
-        make_label(m, u, u->root_panel, SX(1026), SY(612), 140, 38, "VP9 Ring", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->vp9_dot = make_imagebox(m, u, u->root_panel, SX(1200), SY(621), SW(24), SW(24), u->img_dot_gray);
-        make_label(m, u, u->root_panel, SX(1366), SY(612), 140, 38, "Opus 48k", 0.94f, 0.97f, 1.0f, 1.0f);
-        u->opus_dot = make_imagebox(m, u, u->root_panel, SX(1540), SY(621), SW(24), SW(24), u->img_dot_gray);
+        u->output_label = make_label(m, u, u->root_panel, SX(332), SY(612), 235, 38, "YouTube DASH", 1.0f, 1.0f, 1.0f, 1.0f);
+        u->bitrate_label = make_label(m, u, u->root_panel, SX(676), SY(596), 190, 30, "0.0 Mbps", 0.96f, 0.98f, 1.0f, 1.0f);
+        u->drops_label = make_label(m, u, u->root_panel, SX(676), SY(630), 190, 28, "0 Drops", 0.68f, 0.76f, 0.88f, 1.0f);
+        make_label(m, u, u->root_panel, SX(1024), SY(612), 160, 38, "VP9 Ring", 0.94f, 0.97f, 1.0f, 1.0f);
+        u->vp9_dot = make_imagebox(m, u, u->root_panel, SX(1224), SY(621), SW(24), SW(24), u->img_dot_gray);
+        make_label(m, u, u->root_panel, SX(1364), SY(612), 175, 38, "Opus 48k", 0.94f, 0.97f, 1.0f, 1.0f);
+        u->opus_dot = make_imagebox(m, u, u->root_panel, SX(1572), SY(621), SW(24), SW(24), u->img_dot_gray);
 
         /* 5. Bottom Hints text aligned with X / O circles in hud_bg.png */
-        u->hints_label = make_label(m, u, u->root_panel, SX(582), SY(730), 660, 34,
+        u->hints_label = make_label(m, u, u->root_panel, SX(582), SY(730), 760, 34,
                                     "Select        Back     |   Hold L1+R1+Touchpad (2s) Hide",
                                     0.88f, 0.92f, 0.98f, 1.0f);
 #undef SX
@@ -813,8 +813,8 @@ static void paint_ui(struct mono_ctx *m, const struct ov_shared_state *s, int64_
     const char *vis_name = ov_streq(s->privacy, "public") ? "Public"
                          : ov_streq(s->privacy, "unlisted") ? "Unlisted" : "Private";
     const char *tile_titles[OV_TILES] = {
-        is_active ? "Stop\nStream" : "Go Live",
-        is_paused ? "Resume" : "Pause\nStream",
+        is_active ? "Stop" : "Go Live",
+        is_paused ? "Resume" : "Pause",
         vis_name,
         "Link / QR",
         "Telemetry",
