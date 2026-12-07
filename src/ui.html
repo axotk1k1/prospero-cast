@@ -351,6 +351,9 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
   <form id="form" class="col" autocomplete="off">
     <section class="card">
       <h2>YouTube DASH</h2>
+      <p class="note"><span data-t="keyType"></span> <b id="streamType">—</b></p>
+      <p class="note" id="streamWarn" data-t="keyWrong" hidden></p>
+      <div class="row"><button id="streamCheck" type="button" data-t="keyCheck"></button><button id="streamNew" type="button" data-t="keyNew"></button></div>
       <label for="dash">Ingestion URL</label>
       <input id="dash" type="password" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other">
       <div class="row"><button id="showDash" type="button"></button><button id="clearDash" type="button" data-t="clearDash"></button></div>
@@ -434,6 +437,7 @@ savedOn:"Сохранено на консоли: ",clientStored:"Клиент с
 clientNote:"Для входа через браузер нужен клиент Desktop app или Web application. Файл и секреты идут по вашей сети без шифрования; обратно панель их не показывает.",
 pkce:"Резервный вход (PKCE)",linkBrowser:"Войти через браузер",consent:"Открыть страницу входа Google",send:"Отправить",pkceNote:"Для клиента Desktop app, если вход по коду не подходит.",
 pasteNote:"Если после входа страница не открылась (панель открыта не на самой PS5), скопируйте адрес из строки браузера целиком и вставьте сюда.",
+keyType:"Тип ключа на YouTube:",keyUnknown:"не проверен",keyMissing:"нет (будет выбран или создан при Go Live)",keyWrong:"Этот ключ не принимает VP9 по DASH. При Go Live будет взят другой DASH-ключ.",keyCheck:"Проверить ключ",keyNew:"Создать новый DASH-ключ",confirmKey:"Создать новый DASH-ключ 1080p60? Старый останется в аккаунте YouTube.",keyMade:"Новый DASH-ключ создан",
 dashNone:"Пусто: эфир создаст привязанный аккаунт",dashSaved:"Сохранён адрес на ",clearDash:"Очистить адрес",dashNote:"Нужен, только если трансляцию вы создаёте сами. Адрес секретен, как ключ.",
 testNote:"Захват игры идёт только через DASH. По RTMP отправляется тестовый сигнал: цветные полосы и тишина.",
 server:"Сервер",custom:"Свой RTMP сервер",keySaved:"Ключ сохранён. Оставьте пустым, чтобы не менять",keyNone:"Вставьте ключ трансляции",clearKey:"Удалить сохранённый ключ",
@@ -457,6 +461,7 @@ savedOn:"Saved on the console: ",clientStored:"Client saved",accountStored:"Clie
 clientNote:"Browser sign-in needs a Desktop app or Web application client. The file and secrets cross your network unencrypted; the panel never shows them again.",
 pkce:"Fallback sign-in (PKCE)",linkBrowser:"Sign in with the browser",consent:"Open Google's sign-in page",send:"Send",pkceNote:"For a Desktop app client, when the code sign-in does not fit.",
 pasteNote:"If no page loads after signing in (the panel is not open on the PS5 itself), copy the whole address from the browser and paste it here.",
+keyType:"Stream key type on YouTube:",keyUnknown:"not checked",keyMissing:"none (one is chosen or made at Go Live)",keyWrong:"This key does not take VP9 over DASH. Go Live will use another DASH key.",keyCheck:"Check the key",keyNew:"Make a new DASH key",confirmKey:"Make a new 1080p60 DASH key? The old one stays on the YouTube account.",keyMade:"New DASH key made",
 dashNone:"Empty: the linked account creates the broadcast",dashSaved:"An address is saved for ",clearDash:"Clear the address",dashNote:"Only needed when you create the broadcast yourself. The address is as secret as a key.",
 testNote:"The game is captured for DASH only. RTMP carries a test signal: colour bars and silence.",
 server:"Server",custom:"Custom RTMP server",keySaved:"A key is saved. Leave empty to keep it",keyNone:"Paste your stream key",clearKey:"Remove the saved key",
@@ -543,6 +548,9 @@ function paintYoutube(){
   if(wasLinked===false&&y.linked&&!busy)say(y.save_error||t("linkedSaved"),!!y.save_error);
   wasLinked=y.linked;
   set($("clientState"),t(y.client_set?"clientSet":"clientNone"));
+  set($("streamType"),!y.linked?"—":y.stream_type?y.stream_type.toUpperCase():t(y.stream_saved?"keyUnknown":"keyMissing"));
+  $("streamWarn").hidden=!(y.linked&&y.stream_type&&y.stream_type!=="dash");
+  $("streamCheck").disabled=busy||ended||!y.linked||!y.stream_saved;$("streamNew").disabled=busy||ended||!y.linked||running();
   const pending=y.expires_in>0,device=pending&&!!y.user_code,redirect=pending&&!!y.consent_url;
   $("link").disabled=busy||ended;
   $("linkBrowser").hidden=pending;$("linkBrowser").disabled=busy||ended||!y.client_set||y.linked;
@@ -639,6 +647,8 @@ $("link").addEventListener("click",openLink);
 $("linkQr").addEventListener("click",openLink);
 $("toast").addEventListener("click",()=>say(""));
 $("closeModal").addEventListener("click",()=>$("modal").close());
+youtube("streamCheck","stream-check");
+$("streamNew").addEventListener("click",()=>{if(confirm(t("confirmKey")))act(async()=>{await post("/api/youtube/stream-new");return t("keyMade")})});
 $("unlink").addEventListener("click",()=>{if(confirm(t("confirmUnlink")))act(async()=>{await post("/api/youtube/unlink")})});
 $("lang").addEventListener("click",()=>{lang=lang==="ru"?"en":"ru";paint();act(async()=>{await post("/api/config",{lang})})});
 $("title").addEventListener("input",counts);$("description").addEventListener("input",counts);

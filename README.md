@@ -67,6 +67,11 @@ notification shows the panel port. Starting a new copy asks the old one to quit.
 A PS5 recording lasts at most **60 minutes**. Stopping it does not end the broadcast: the panel waits,
 and a new recording is meant to continue it.
 
+**Stream key.** The upload goes only to a YouTube stream of ingestion type **DASH**. The saved one is
+used while it fits the captured picture; otherwise another DASH stream of the account is taken, or one
+is made. *Settings* → *YouTube DASH* shows the key's type (*Check the key*) and can make a new one; old
+streams stay on the account.
+
 Without a linked account, paste your own DASH ingestion URL in Settings; the stream info is then unused.
 
 **Fallback sign-in (PKCE)** needs a *Desktop app* or *Web application* client. It returns to

@@ -45,7 +45,7 @@ def ogg_packets(data):
                 packet = b""
 
 
-def make_records(directory, seconds):
+def make_records(directory, seconds, declared=(640, 360)):
     """Recordings laid out as ps5-shm-watch saves them, from a generated clip."""
     ivf, ogg = directory / "v.ivf", directory / "a.opus"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=60000/1001", "-t",
@@ -58,7 +58,7 @@ def make_records(directory, seconds):
         meta = bytearray(0x480)
         struct.pack_into("<Q", meta, 0x18, 7_000_000 + 4004 * n)
         struct.pack_into("<I", meta, 0x30, n + 1)
-        struct.pack_into("<II", meta, 0x4C, 640, 360)
+        struct.pack_into("<II", meta, 0x4C, *declared)
         video += record(bytes(meta), frame)
     audio = b"".join(record(struct.pack("<QQ", 0, 7_000_000 + 4800 * n), p)
                      for n, p in enumerate(list(ogg_packets(ogg.read_bytes()))[2:]))
@@ -229,6 +229,11 @@ class Dash(Base):
         ingest = Ingest(statuses=[401])
         self.addCleanup(ingest.close)
         self.daemon()
+        # The address of a DASH stream as YouTube gives it is taken as it is.
+        self.assertEqual(self.request("/api/config", {
+            "dash": "https://a.upload.youtube.com/dash_upload?cid=x&copy=0&file="})[0], 200)
+        self.assertEqual(json.loads(self.request("/api/config")[1])["dash_host"], "a.upload.youtube.com")
+        self.assertEqual(self.request("/api/config", {"dash_clear": True})[0], 200)
         for bad in ("http://example.com/dash_upload?cid=x&file=", "https://a.upload.youtube.com/dash_upload?cid=x",
                     "rtmp://a/b", "https://h/x?file=<"):
             self.assertEqual(self.request("/api/config", {"dash": bad})[0], 400, bad)

@@ -35,8 +35,12 @@ struct youtube_live {
     char broadcast[64];
     char ingest[URL_MAX]; /* secret */
 };
-/* Creates a broadcast bound to this daemon's reusable DASH stream. */
-int youtube_go_live(const char *title, const char *description, const char *privacy, int kids, const atomic_int *cancel,
-                    struct youtube_live *out, char *error, size_t max);
+/* The saved stream key: asks YouTube for its ingestion type (youtube_status_json shows it),
+ * or makes a new 1080p60 DASH one and saves it. The old stream stays on the account. */
+int youtube_stream_check(char *error, size_t max);
+int youtube_stream_new(char *error, size_t max);
+/* Creates a broadcast bound to a reusable DASH stream that fits pictures of this height. */
+int youtube_go_live(const char *title, const char *description, const char *privacy, int kids, int height,
+                    const atomic_int *cancel, struct youtube_live *out, char *error, size_t max);
 void youtube_complete(const char *broadcast); /* ends it; failures are logged */
 #endif

@@ -17,6 +17,7 @@
 
 struct account {
     char client_id[200], client_secret[200], refresh[600], access[2100], channel[200], stream[80];
+    char stream_type[12]; /* of that stream, as YouTube last said; "": not asked yet */
     long long expires; /* of the access token, seconds since 1970 */
 };
 
@@ -90,17 +91,18 @@ static int parameter(const char *query, const char *name, char *out, size_t max)
 
 /* ---------- storage ---------- */
 static int store_locked(void) {
-    char id[400], secret[400], refresh[1200], access[4200], channel[400], stream[160], text[8000];
+    char id[400], secret[400], refresh[1200], access[4200], channel[400], stream[160], type[30], text[8000];
     json_escape(id, sizeof id, account.client_id);
     json_escape(secret, sizeof secret, account.client_secret);
     json_escape(refresh, sizeof refresh, account.refresh);
     json_escape(access, sizeof access, account.access);
     json_escape(channel, sizeof channel, account.channel);
     json_escape(stream, sizeof stream, account.stream);
+    json_escape(type, sizeof type, account.stream_type);
     int n = snprintf(text, sizeof text,
                      "{\"client_id\":\"%s\",\"client_secret\":\"%s\",\"refresh_token\":\"%s\",\"access_token\":\"%s\","
-                     "\"expires_at\":%lld,\"channel\":\"%s\",\"stream_id\":\"%s\"}\n",
-                     id, secret, refresh, access, account.expires, channel, stream);
+                     "\"expires_at\":%lld,\"channel\":\"%s\",\"stream_id\":\"%s\",\"stream_type\":\"%s\"}\n",
+                     id, secret, refresh, access, account.expires, channel, stream, type);
     errno = EOVERFLOW;
     if (n >= 0 && (size_t)n < sizeof text && !save_private(file, text, (size_t)n)) {
         save_error[0] = 0;
@@ -144,6 +146,7 @@ void youtube_init(const char *dir, int panel_port) {
     read_member(text, "access_token", account.access, sizeof account.access);
     read_member(text, "channel", account.channel, sizeof account.channel);
     read_member(text, "stream_id", account.stream, sizeof account.stream);
+    read_member(text, "stream_type", account.stream_type, sizeof account.stream_type);
     read_member(text, "expires_at", number, sizeof number);
     account.expires = atoll(number);
     log_line("YouTube: %s loaded from %s", *account.refresh ? "linked account" : *account.client_id ? "OAuth client" : "nothing",
@@ -166,7 +169,7 @@ int youtube_linked(void) {
 }
 
 size_t youtube_status_json(char *out, size_t max) {
-    char channel[400], code[80], verification[400], address[2800], error[600], unsaved[1400];
+    char channel[400], code[80], verification[400], address[2800], error[600], unsaved[1400], type[30];
     pthread_mutex_lock(&mutex);
     long long now = (long long)time(NULL), left = view.expires > now ? view.expires - now : 0;
     json_escape(channel, sizeof channel, account.channel);
@@ -175,11 +178,13 @@ size_t youtube_status_json(char *out, size_t max) {
     json_escape(address, sizeof address, left ? view.address : "");
     json_escape(error, sizeof error, view.error);
     json_escape(unsaved, sizeof unsaved, save_error);
+    json_escape(type, sizeof type, account.stream_type);
     int n = snprintf(out, max,
                      "{\"client_set\":%s,\"linked\":%s,\"channel\":\"%s\",\"user_code\":\"%s\",\"verification_url\":\"%s\","
-                     "\"consent_url\":\"%s\",\"expires_in\":%lld,\"broadcast\":\"%s\",\"error\":\"%s\",\"save_error\":\"%s\"}",
+                     "\"consent_url\":\"%s\",\"expires_in\":%lld,\"broadcast\":\"%s\",\"error\":\"%s\",\"save_error\":\"%s\",\"stream_saved\":%s,\"stream_type\":\"%s\"}",
                      *account.client_id ? "true" : "false", *account.refresh ? "true" : "false", channel, code,
-                     verification, address, left, view.broadcast, error, unsaved);
+                     verification, address, left, view.broadcast, error, unsaved,
+                     *account.stream ? "true" : "false", type);
     pthread_mutex_unlock(&mutex);
     return n < 0 || (size_t)n >= max ? 0 : (size_t)n;
 }
@@ -292,7 +297,7 @@ static int adopt(const char *answer, unsigned at, const atomic_int *cancel, char
     memcpy(account.access, access, strlen(access) + 1);
     memcpy(account.refresh, refresh, strlen(refresh) + 1);
     account.expires = (long long)time(NULL) + atoll(seconds);
-    account.channel[0] = account.stream[0] = 0;
+    account.channel[0] = account.stream[0] = account.stream_type[0] = 0;
     view.expires = 0;
     view.error[0] = 0;
     store_locked();
@@ -558,7 +563,7 @@ int youtube_unlink(char *why, size_t max) {
     struct account a = snapshot(NULL);
     pthread_mutex_lock(&mutex);
     epoch++;
-    account.refresh[0] = account.access[0] = account.channel[0] = account.stream[0] = 0;
+    account.refresh[0] = account.access[0] = account.channel[0] = account.stream[0] = account.stream_type[0] = 0;
     account.expires = 0;
     store_locked();
     pthread_mutex_unlock(&mutex);
@@ -581,44 +586,135 @@ static int identifier(const char *s) { /* safe to put into a query */
     return 1;
 }
 
-/* The stream resource carries the ingestion address; one is made and then reused. */
-static int ingestion(char *answer, const atomic_int *cancel, char *stream, size_t stream_max, char *ingest,
-                     size_t ingest_max, char *error, size_t max) {
-    unsigned at;
-    struct account a = snapshot(&at);
-    char rest[200], type[20] = "";
-    if (identifier(a.stream)) {
-        snprintf(rest, sizeof rest, "liveStreams?part=cdn&id=%s", a.stream);
-        int status = api("GET", rest, NULL, answer, cancel, error, max);
-        if (status != 200) return -1;
-        if (json_path(answer, "items.0.cdn.ingestionType", type, sizeof type) == 1 && !strcmp(type, "dash") &&
-            json_path(answer, "items.0.cdn.ingestionInfo.ingestionAddress", ingest, ingest_max) == 1) {
-            snprintf(stream, stream_max, "%s", a.stream);
-            return 0;
-        }
-    }
-    if (api("POST", "liveStreams?part=snippet,cdn,contentDetails",
-            "{\"snippet\":{\"title\":\"PS5 DASH 1080p60\"},"
-            "\"cdn\":{\"ingestionType\":\"dash\",\"resolution\":\"1080p\",\"frameRate\":\"60fps\"},"
-            "\"contentDetails\":{\"isReusable\":true}}",
-            answer, cancel, error, max) != 200)
-        return -1;
-    if (json_path(answer, "id", stream, stream_max) != 1 || !identifier(stream) ||
-        json_path(answer, "cdn.ingestionInfo.ingestionAddress", ingest, ingest_max) != 1) {
-        snprintf(error, max, "YouTube returned a stream without an ingestion address");
-        return -1;
-    }
+/* What a stream is declared as. The capture is 59.94 fps; 60fps exists from 720p up. */
+static const char *resolution_name(int height) {
+    return height >= 2160 ? "2160p" : height >= 1440 ? "1440p" : height >= 1080 || height <= 0 ? "1080p" : "720p";
+}
+
+static void remember(unsigned at, const char *id, const char *type) {
     pthread_mutex_lock(&mutex);
-    if (at == epoch) {
-        snprintf(account.stream, sizeof account.stream, "%s", stream);
+    if (at == epoch && (strcmp(account.stream, id) || strcmp(account.stream_type, type))) {
+        snprintf(account.stream, sizeof account.stream, "%s", id);
+        snprintf(account.stream_type, sizeof account.stream_type, "%s", type);
         store_locked();
     }
     pthread_mutex_unlock(&mutex);
+}
+
+/* A member of the stream resource at root ("" or "items.N."); "" when it is not there. */
+static void stream_member(const char *answer, const char *root, const char *name, char *out, size_t max) {
+    char path[80];
+    snprintf(path, sizeof path, "%s%s", root, name);
+    if (json_path(answer, path, out, max) != 1) out[0] = 0;
+}
+
+/* Whether the stream at root takes this DASH upload: its address is then in ingest. The
+ * address is complete as YouTube gives it (…/dash_upload?cid=<streamName>&copy=0&file=);
+ * segment names are appended to it. */
+static int usable(const char *answer, const char *root, const char *resolution, char *ingest, size_t ingest_max) {
+    char type[12], declared[12], rate[12];
+    stream_member(answer, root, "cdn.ingestionType", type, sizeof type);
+    stream_member(answer, root, "cdn.resolution", declared, sizeof declared);
+    stream_member(answer, root, "cdn.frameRate", rate, sizeof rate);
+    stream_member(answer, root, "cdn.ingestionInfo.ingestionAddress", ingest, ingest_max);
+    return !strcmp(type, "dash") && *ingest && (!*declared || !strcmp(declared, "variable") || !strcmp(declared, resolution)) &&
+           (!*rate || !strcmp(rate, "variable") || !strcmp(rate, "60fps"));
+}
+
+/* Looks among the account's reusable streams. 1 found, 0 none, -1 failure. */
+static int find_stream(char *answer, const atomic_int *cancel, const char *resolution, char *stream, size_t stream_max,
+                       char *ingest, size_t ingest_max, char *error, size_t max) {
+    char page[200] = "";
+    for (int pages = 0; pages < 4; pages++) {
+        char rest[400] = "liveStreams?part=cdn&mine=true&maxResults=25";
+        if (*page) field(rest, sizeof rest, "pageToken", page);
+        if (api("GET", rest, NULL, answer, cancel, error, max) != 200) return -1;
+        for (int i = 0; i < 25; i++) {
+            char root[24];
+            snprintf(root, sizeof root, "items.%d.", i);
+            stream_member(answer, root, "id", stream, stream_max);
+            if (!*stream) break;
+            if (identifier(stream) && usable(answer, root, resolution, ingest, ingest_max)) return 1;
+        }
+        if (json_path(answer, "nextPageToken", page, sizeof page) != 1) break;
+    }
     return 0;
 }
 
-int youtube_go_live(const char *title, const char *description, const char *privacy, int kids, const atomic_int *cancel,
-                    struct youtube_live *out, char *error, size_t max) {
+/* The stream resource carries the ingestion address. The saved stream is used while it is
+ * a DASH one that fits; else another of the account's; else one is made. fresh: make one. */
+static int ingestion(char *answer, const atomic_int *cancel, int height, int fresh, char *stream, size_t stream_max,
+                     char *ingest, size_t ingest_max, char *error, size_t max) {
+    unsigned at;
+    struct account a = snapshot(&at);
+    const char *resolution = resolution_name(height);
+    char rest[200], type[12] = "", body[300];
+    if (!fresh) {
+        if (identifier(a.stream)) {
+            snprintf(rest, sizeof rest, "liveStreams?part=cdn&id=%s", a.stream);
+            if (api("GET", rest, NULL, answer, cancel, error, max) != 200) return -1;
+            stream_member(answer, "items.0.", "cdn.ingestionType", type, sizeof type);
+            if (usable(answer, "items.0.", resolution, ingest, ingest_max)) {
+                remember(at, a.stream, type);
+                snprintf(stream, stream_max, "%s", a.stream);
+                return 0;
+            }
+            if (!*type) log_line("the saved stream is gone from YouTube: looking for another");
+            else log_line("the saved %s stream does not fit DASH %s: looking for another", type, resolution);
+        }
+        int found = find_stream(answer, cancel, resolution, stream, stream_max, ingest, ingest_max, error, max);
+        if (found < 0) return -1;
+        if (found) {
+            log_line("using a DASH stream of the account");
+            remember(at, stream, "dash");
+            return 0;
+        }
+    }
+    snprintf(body, sizeof body,
+             "{\"snippet\":{\"title\":\"PS5 DASH %s60\"},"
+             "\"cdn\":{\"ingestionType\":\"dash\",\"resolution\":\"%s\",\"frameRate\":\"60fps\"},"
+             "\"contentDetails\":{\"isReusable\":true}}",
+             resolution, resolution);
+    if (api("POST", "liveStreams?part=snippet,cdn,contentDetails", body, answer, cancel, error, max) != 200) return -1;
+    stream_member(answer, "", "id", stream, stream_max);
+    stream_member(answer, "", "cdn.ingestionInfo.ingestionAddress", ingest, ingest_max);
+    if (!identifier(stream) || !*ingest) {
+        snprintf(error, max, "YouTube returned a stream without an ingestion address");
+        return -1;
+    }
+    log_line("DASH stream created (%s60)", resolution);
+    remember(at, stream, "dash");
+    return 0;
+}
+
+int youtube_stream_check(char *error, size_t max) {
+    unsigned at;
+    struct account a = snapshot(&at);
+    if (!*a.refresh) { snprintf(error, max, "YouTube is not linked"); return -1; }
+    if (!identifier(a.stream)) return 0;
+    char *answer = malloc(ANSWER_MAX), rest[200], type[12] = "";
+    if (!answer) { snprintf(error, max, "out of memory"); return -1; }
+    snprintf(rest, sizeof rest, "liveStreams?part=cdn&id=%s", a.stream);
+    int result = api("GET", rest, NULL, answer, NULL, error, max) == 200 ? 0 : -1;
+    if (!result) {
+        stream_member(answer, "items.0.", "cdn.ingestionType", type, sizeof type);
+        remember(at, *type ? a.stream : "", type); /* no type: YouTube no longer has it */
+    }
+    free(answer);
+    return result;
+}
+
+int youtube_stream_new(char *error, size_t max) {
+    if (!youtube_linked()) { snprintf(error, max, "YouTube is not linked"); return -1; }
+    char *answer = malloc(ANSWER_MAX), stream[80], ingest[URL_MAX];
+    if (!answer) { snprintf(error, max, "out of memory"); return -1; }
+    int result = ingestion(answer, NULL, 1080, 1, stream, sizeof stream, ingest, sizeof ingest, error, max);
+    free(answer);
+    return result ? -1 : saved(error, max);
+}
+
+int youtube_go_live(const char *title, const char *description, const char *privacy, int kids, int height,
+                    const atomic_int *cancel, struct youtube_live *out, char *error, size_t max) {
     memset(out, 0, sizeof *out);
     if (refresh_access(cancel, error, max)) return -1; /* a full hour from here on */
     char *answer = malloc(ANSWER_MAX), stream[80], escaped[700], told[DESCRIPTION_MAX * 2], body[sizeof told + 1400],
@@ -626,7 +722,7 @@ int youtube_go_live(const char *title, const char *description, const char *priv
     struct dash_url parsed;
     int result = -1;
     if (!answer) { snprintf(error, max, "out of memory"); return -1; }
-    if (ingestion(answer, cancel, stream, sizeof stream, out->ingest, sizeof out->ingest, error, max)) goto out;
+    if (ingestion(answer, cancel, height, 0, stream, sizeof stream, out->ingest, sizeof out->ingest, error, max)) goto out;
     if (dash_url_parse(out->ingest, &parsed)) {
         snprintf(error, max, "YouTube returned an ingestion address of an unexpected form");
         goto out;
@@ -728,6 +824,7 @@ int youtube_import(const char *json, struct youtube_import *out, char *error, si
     if (has_access != 1 || !printable(a.access)) a.access[0] = 0;
     (void)imported(json, at, "channel", a.channel, sizeof a.channel);
     if (imported(json, at, "stream_id", a.stream, sizeof a.stream) != 1 || !identifier(a.stream)) a.stream[0] = 0;
+    if (!*a.stream || imported(json, at, "stream_type", a.stream_type, sizeof a.stream_type) != 1) a.stream_type[0] = 0;
     if (imported(json, at, "expires_at", number, sizeof number) == 1) a.expires = atoll(number);
 
     youtube_cancel();

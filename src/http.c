@@ -217,6 +217,11 @@ static void youtube_action(int fd, const char *action, const char *body) {
         failed = youtube_finish(query ? query + 1 : pasted, error, sizeof error);
     } else if (!strcmp(action, "cancel")) {
         youtube_cancel();
+    } else if (!strcmp(action, "stream-check")) {
+        failed = youtube_stream_check(error, sizeof error);
+    } else if (!strcmp(action, "stream-new")) {
+        if (stream_active()) { reply(fd, 409, "stop the stream first"); return; }
+        failed = youtube_stream_new(error, sizeof error);
     } else if (!strcmp(action, "unlink")) {
         if (stream_active()) { reply(fd, 409, "stop the stream first"); return; }
         failed = youtube_unlink(error, sizeof error);

@@ -25,6 +25,7 @@ class Google:
     def __init__(self, ingest):
         self.ingest, self.calls = ingest, []
         self.pending, self.streams, self.broadcasts = 2, {}, {}
+        self.made, self.page = [], 25
         self.device_error = self.refresh_error = None
         self.reject_token_once = False
         outer = self
@@ -98,11 +99,18 @@ class Google:
         if api == "liveStreams":
             if method == "POST":
                 sent = json.loads(body)
-                assert sent["cdn"] == {"ingestionType": "dash", "resolution": "1080p", "frameRate": "60fps"}
-                self.streams["stream-1"] = {"id": "stream-1", "cdn": {"ingestionType": "dash", "ingestionInfo": {
-                    "ingestionAddress": self.ingest.base}}}
-                return 200, self.streams["stream-1"]
-            return 200, {"items": [self.streams[query["id"]]] if query["id"] in self.streams else []}
+                self.made.append(sent)
+                number = f"stream-{len(self.made)}"
+                self.streams[number] = self.stream(number, "dash", sent["cdn"]["resolution"])
+                return 200, self.streams[number]
+            if "id" in query:
+                return 200, {"items": [self.streams[query["id"]]] if query["id"] in self.streams else []}
+            assert query["mine"] == "true" and query["part"] == "cdn", query
+            items, at = list(self.streams.values()), int(query.get("pageToken", "0"))
+            answer = {"items": items[at:at + self.page]}
+            if at + self.page < len(items):
+                answer["nextPageToken"] = str(at + self.page)
+            return 200, answer
         if api == "liveBroadcasts":
             number = f"bc-{len(self.broadcasts) + 1}"
             self.broadcasts[number] = {"sent": json.loads(body), "bound": None, "ended": False}
@@ -115,6 +123,12 @@ class Google:
             self.broadcasts[query["id"]]["ended"] = True
             return 200, {"id": query["id"]}
         return 404, {}
+
+    def stream(self, number, kind, resolution="1080p"):
+        """A liveStream resource. Only a DASH address leads to the test's ingest."""
+        address = self.ingest.base if kind == "dash" else "rtmp://a.rtmp.youtube.com/live2"
+        return {"id": number, "cdn": {"ingestionType": kind, "resolution": resolution, "frameRate": "60fps",
+                                      "ingestionInfo": {"ingestionAddress": address, "streamName": SECRETS[4]}}}
 
     def close(self):
         self.server.shutdown()
@@ -250,6 +264,91 @@ class YouTube(Base):
         address = back + "?" + urllib.parse.urlencode({"state": q["state"], "code": "4/the code"})
         self.assertEqual(self.act("code", {"address": address})[0], 200)
         self.assertTrue(self.youtube()["linked"])
+        self.no_secrets_shown()
+
+
+class StreamKey(YouTube):
+    """Which of the account's stream keys the DASH upload goes to."""
+    test_device_link_broadcast_and_complete = test_expired_link_and_refusals = test_browser_redirect = None
+
+    def saved_account(self, stream_id):
+        """Starts the daemon with an account saved by an earlier run."""
+        data = self.dir / "data"
+        data.mkdir(exist_ok=True)
+        (data / "youtube_auth.json").write_text(json.dumps(
+            {"client_id": "id.example", "client_secret": SECRETS[0], "refresh_token": SECRETS[1],
+             "access_token": "", "expires_at": 0, "channel": "c", "stream_id": stream_id}))
+        self.daemon()
+        self.assertEqual(self.request("/api/config", {"output": "dash", "key": "rtmp-key-never-used"})[0], 200)
+
+    def broadcast(self):
+        number = f"bc-{len(self.google.broadcasts) + 1}"
+        before = len(self.ingest.accepted())
+        self.assertEqual(self.request("/api/start", {})[0], 200)
+        wait(lambda: len(self.ingest.accepted()) >= before + 2, 30, "segments")
+        self.request("/api/stop", {})
+        # Names are appended to the address as YouTube gave it: one cid, from the stream.
+        for path, _, _ in self.ingest.requests:
+            self.assertEqual((path.count("cid="), path.split("file=")[0]),
+                             (1, f"/dash_upload?cid={SECRETS[4]}&copy=0&"))
+        return self.google.broadcasts[number]["bound"]
+
+    def kept(self):
+        stored = json.loads((self.dir / "data" / "youtube_auth.json").read_text())
+        return stored["stream_id"], stored["stream_type"]
+
+    def test_rtmp_key_gives_way_to_a_dash_one_of_the_account(self):
+        self.google.page = 1  # the list has to be followed page by page
+        self.google.streams = {"old": self.google.stream("old", "rtmp"),
+                               "hls": self.google.stream("hls", "hls"),
+                               "small": self.google.stream("small", "dash", "480p"),
+                               "obs": self.google.stream("obs", "dash", "720p")}
+        self.saved_account("old")
+        y = self.youtube()
+        self.assertEqual((y["stream_saved"], y["stream_type"]), (True, ""))  # not asked yet
+        self.assertEqual(self.act("stream-check")[0], 200)
+        self.assertEqual(self.youtube()["stream_type"], "rtmp")
+        self.assertEqual(self.broadcast(), "obs")
+        self.assertEqual((self.google.made, self.kept()), ([], ("obs", "dash")))
+        self.assertEqual(self.youtube()["stream_type"], "dash")
+        self.no_secrets_shown()
+
+    def test_rtmp_key_without_a_dash_one_makes_it(self):
+        self.google.streams = {"old": self.google.stream("old", "rtmp")}
+        self.saved_account("old")
+        self.assertEqual(self.broadcast(), "stream-1")
+        self.assertEqual(self.google.made, [{
+            "snippet": {"title": "PS5 DASH 720p60"},
+            "cdn": {"ingestionType": "dash", "resolution": "720p", "frameRate": "60fps"},
+            "contentDetails": {"isReusable": True}}])
+        self.assertEqual(self.kept(), ("stream-1", "dash"))
+
+    def test_resolution_follows_the_captured_picture(self):
+        full = self.dir / "full"
+        full.mkdir()
+        video, audio = make_records(full, 5, declared=(1920, 1080))
+        self.env.update(PS5STREAM_VP9_REC=str(video), PS5STREAM_OPUS_REC=str(audio))
+        self.saved_account("")
+        self.assertEqual(self.broadcast(), "stream-1")
+        self.assertEqual(self.google.made[0]["cdn"],
+                         {"ingestionType": "dash", "resolution": "1080p", "frameRate": "60fps"})
+
+    def test_new_key_from_the_panel(self):
+        self.google.streams = {"obs": self.google.stream("obs", "dash")}
+        self.saved_account("obs")
+        self.assertEqual(self.act("stream-new")[0], 200)
+        self.assertEqual(self.google.made[0]["cdn"],
+                         {"ingestionType": "dash", "resolution": "1080p", "frameRate": "60fps"})
+        self.assertEqual(self.kept(), ("stream-1", "dash"))
+        self.assertIn("obs", self.google.streams)  # nothing is deleted on the account
+        del self.google.streams["stream-1"]  # removed in YouTube Studio
+        self.assertEqual(self.act("stream-check")[0], 200)
+        y = self.youtube()
+        self.assertEqual((y["stream_saved"], y["stream_type"]), (False, ""))
+        self.act("unlink")
+        for action in ("stream-check", "stream-new"):
+            self.assertEqual(self.act(action)[0], 409, action)
+        self.assertEqual(len(self.google.made), 1)
         self.no_secrets_shown()
 
 
