@@ -45,9 +45,21 @@ int main(int argc, char **argv) {
         if (taken != 13 && taken != 12) { fprintf(stderr, "call: taken %zu %s\n", taken, why); return 1; }
         uint64_t target = 0x1000 + 4 + 5 + 0x10;
         if (memcmp(tramp + 4 + 8, &target, 8)) { fprintf(stderr, "call target wrong\n"); return 1; }
-        static const uint8_t with_rip[] = {0x55, 0x48, 0x8b, 0x05, 1, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
-        if (x86_trampoline(with_rip, sizeof with_rip, 0x1000, tramp, sizeof tramp, &length, why, sizeof why) ||
-            !strstr(why, "RIP-relative")) { fprintf(stderr, "rip: %s\n", why); return 1; }
+        /* push rbp; mov rbp,rsp; cmp byte [rip+X], 0; je +3; mov eax,7; ret: the flag byte lives in the data after the code */
+        uint8_t *area = a + 2048; /* within reach of a 32-bit displacement */
+        uint8_t *fn2 = a;
+        uint8_t code2[] = {0x55, 0x48, 0x89, 0xe5, 0x80, 0x3d, 0, 0, 0, 0, 0, 0x74, 0x07, 0xb8, 7, 0, 0, 0, 0x5d, 0xc3, 0xb8, 9, 0, 0, 0, 0x5d, 0xc3};
+        int32_t d2 = (int32_t)((intptr_t)&area[0] - ((intptr_t)fn2 + 11));
+        memcpy(code2 + 6, &d2, 4);
+        memcpy(fn2, code2, sizeof code2);
+        taken = x86_trampoline(fn2, sizeof code2, (uint64_t)(uintptr_t)fn2, tramp, sizeof tramp, &length, why, sizeof why);
+        if (taken < 12) { fprintf(stderr, "rip: taken %zu: %s\n", taken, why); return 1; }
+        memcpy(b, tramp, length);
+        area[0] = 0;
+        int zero = moved();
+        area[0] = 1;
+        int one = moved();
+        if (zero != 9 || one != 7) { fprintf(stderr, "rip operand: %d %d\n", zero, one); return 1; }
         puts("ok");
 #else
         puts("ok (not x86-64)");
