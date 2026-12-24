@@ -301,7 +301,16 @@ static void *overlay_worker(void *unused) {
     a.pad_user_id = get_active_user_id();
     a.pad_handle = -1;
     if (resolve(shell, &a, &threads)) { log_line("overlay: missing Mono/libkernel symbols in SceShellUI"); return NULL; }
+    if (feature_off("overlaypad")) { /* the menu then ignores the controller: it opens from the panel only */
+        a.pad_set_priv = NULL;
+        a.pad_set_intercept = NULL;
+        a.pad_open = NULL;
+        a.pad_get_handle = NULL;
+        a.pad_read_state = NULL;
+        log_line("overlay: SceShellUI does not touch the controller (off-overlaypad)");
+    }
 
+    if (feature_off("inject")) { log_line("overlay: nothing is put into SceShellUI (off-inject)"); return NULL; }
     intptr_t tramp_base = 0;
     intptr_t remote = inject_overlay(shell, &a, &threads, &tramp_base);
     if (!remote) { log_line("overlay: failed to start HUD thread in SceShellUI"); return NULL; }
