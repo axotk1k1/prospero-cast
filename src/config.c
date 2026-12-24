@@ -228,11 +228,15 @@ int feature_off(const char *name) {
     char file[600];
     if (!*data_dir) return 0;
     snprintf(file, sizeof file, "%s/off-%s", data_dir, name);
-    return access(file, F_OK) == 0;
+    FILE *f = fopen(file, "rb"); /* access() is not trusted in the console's sandbox */
+    if (f) fclose(f);
+    return f != NULL;
 }
 
 void config_init(const char *dir) {
     snprintf(data_dir, sizeof data_dir, "%s", dir);
+    log_line("switches: pad %s, overlay %s, game %s", feature_off("pad") ? "OFF" : "on",
+             feature_off("overlay") ? "OFF" : "on", feature_off("game") ? "OFF" : "on");
     snprintf(path, sizeof path, "%s/config.json", dir);
     FILE *f = fopen(path, "r");
     if (!f) return;

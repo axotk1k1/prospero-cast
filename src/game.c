@@ -14,7 +14,7 @@
 #include <time.h>
 #include <ps5/kernel.h>
 
-typedef struct app_info {
+typedef struct __attribute__((packed)) app_info {
     uint32_t app_id;
     uint64_t unknown1;
     uint32_t app_type;
