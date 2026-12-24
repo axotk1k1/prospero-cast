@@ -36,6 +36,19 @@ static int game_id(const char *id) {
     return 1;
 }
 
+/* Each process is reported once: this is how a missing game is traced. */
+static int seen_logged(pid_t pid, const char *id) {
+    static pid_t pids[16];
+    static char ids[16][10];
+    static unsigned count;
+    for (unsigned i = 0; i < count && i < 16; i++)
+        if (pids[i] == pid && !strcmp(ids[i], id)) return 1;
+    pids[count % 16] = pid;
+    snprintf(ids[count % 16], sizeof ids[0], "%s", id);
+    count++;
+    return 0;
+}
+
 static int running_title_id(char *out) {
     int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0};
     size_t size = 0;
@@ -54,6 +67,9 @@ static int running_title_id(char *out) {
             if (p->ki_stat == 5 /* SZOMB */ || time(NULL) - p->ki_start.tv_sec < SETTLE_SECONDS) continue;
             if (sceKernelGetAppInfo(p->ki_pid, &info)) continue;
             info.title_id[sizeof info.title_id - 1] = 0;
+            if (*info.title_id && strncmp(info.title_id, "NPXS", 4) && !seen_logged(p->ki_pid, info.title_id))
+                log_line("game: pid %d title id %s type %u (%s)", (int)p->ki_pid, info.title_id, info.app_type,
+                         game_id(info.title_id) ? "taken" : "not a game id");
             if (game_id(info.title_id)) { memcpy(out, info.title_id, 10); found = 1; }
         }
     free(list);
