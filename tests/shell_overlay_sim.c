@@ -55,7 +55,7 @@ static void *class_get_methods(void *c, void **iter) {
     struct obj *o = c;
     uintptr_t idx = (uintptr_t)*iter;
     if (!strcmp(o->name, "Widget") && idx == 0) { *iter = (void *)1; return mk("RemoveFromParent", o, 0); }
-    if (!strcmp(o->name, "Application") && idx == 0) { *iter = (void *)1; return mk("Update", o, 1); }
+    if (!strcmp(o->name, "MainTask") && idx == 0) { *iter = (void *)1; return mk("OnUpdate", o, 0); }
     return NULL;
 }
 static const char *method_get_name(void *m) { return ((struct obj *)m)->name; }

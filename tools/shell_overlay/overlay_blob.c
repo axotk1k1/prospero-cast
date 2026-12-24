@@ -671,20 +671,16 @@ static int reflect_shell_ui(struct mono_ctx *m) {
         ov_strcpy(u->detach_name, sizeof u->detach_name, "Visible/Alpha");
     }
 
-    /* Discover PUI.Application.Update (or UISystem.Update) to run UI updates on SceShellUIMain. */
-    void *app_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI", "Application");
-    if (!app_cls) app_cls = m->a->mono_class_from_name(u->pui_img, "Sce.PlayStation.PUI", "UISystem");
-    void *upd = 0;
+    /* The UI thread's tick is SceShellUI's own main task. NEVER hook anything in PUI or another
+     * library that other programs load: a native patch is seen by them too, and they crash. */
+    void *task_cls = m->a->mono_class_from_name(u->shell_img, "Sce.Vsh.ShellUI.AppMain", "MainTask");
     uint32_t upd_argc = 0;
-    if (app_cls) {
-        upd = mono_reflect_method(m, app_cls, "Update", -1, &upd_argc);
-        if (!upd) upd = mono_reflect_method(m, app_cls, "OnUpdate", -1, &upd_argc);
-    }
+    void *upd = task_cls ? mono_reflect_method(m, task_cls, "OnUpdate", 0, &upd_argc) : 0;
     if (upd) {
         void *native = m->a->mono_compile_method(upd);
         if (native) {
             m->a->update_hook.target = (uint64_t)(uintptr_t)native;
-            ov_strcpy(m->a->update_sig, sizeof m->a->update_sig, "PUI.Application.Update");
+            ov_strcpy(m->a->update_sig, sizeof m->a->update_sig, "MainTask.OnUpdate");
         }
     }
 
@@ -1184,13 +1180,15 @@ int overlay_input_step(struct overlay_args *a, uint32_t buttons, int64_t now_ms)
 
 /* ---------- Native Hook Trampoline Target ---------- */
 #ifdef OVERLAY_BLOB
-static void hook_update(void *a0, void *a1, void *a2, void *a3) {
+static uint64_t hook_update(void *a0, void *a1, void *a2, void *a3) {
     struct overlay_args *a = ctx_args();
+    uint64_t result = 0; /* MainTask.OnUpdate returns a bool: it must reach the caller */
     if (a && a->update_hook.trampoline) {
-        void (*orig)(void *, void *, void *, void *) = (void (*)(void *, void *, void *, void *))(uintptr_t)a->update_hook.trampoline;
-        orig(a0, a1, a2, a3);
+        uint64_t (*orig)(void *, void *, void *, void *) = (uint64_t (*)(void *, void *, void *, void *))(uintptr_t)a->update_hook.trampoline;
+        result = orig(a0, a1, a2, a3);
     }
     overlay_ui_tick(a);
+    return result;
 }
 #endif
 

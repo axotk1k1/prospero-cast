@@ -7,12 +7,13 @@
   memory is only read. The offsets are those of firmware 12.40.
 - **Web panel** on port 8083, self-contained (no external scripts, fonts or images). `/overlay` is a
   full-screen control page.
-- **Controller menu.** A thread of the payload reads the pad; the menu is shown as notifications.
-- **No drawn in-game overlay.** 0.1.0 injected a blob into SceShellUI and patched the native code of
-  `PUI.Application.Update`. The patch was seen by other PUI programs too (the code pages are evidently
-  shared): `SceCdlgApp`, started with GTA V, jumped to the hook's address, which exists only in
-  SceShellUI, and crashed. Do not patch code of system libraries. `tools/shell_overlay` is kept for
-  research and its host tests; it is not part of the payload, and `make overlay` must not be run.
+- **In-game menu.** A small position-independent blob is injected into **SceShellUI** and hooks
+  `Sce.Vsh.ShellUI.AppMain.MainTask.OnUpdate` there. Never hook a library that other programs load: the
+  0.1.0 hook on `PUI.Application.Update` was seen by them and `SceCdlgApp` crashed at game start. The
+  loader refuses to patch unless only SceShellUI has the target's module. It draws with `ImageBox` widgets only
+  (its own pictures and glyphs, written to `/user/data/ps5-stream/hud_*.png`), reads the controller in
+  SceShellUI and talks to the daemon at `127.0.0.1:8083` (`GET /api/hud/state`, `POST
+  /api/stream/start`, `/api/stream/stop`, `/api/pause`, `/api/config`, `/api/quit`).
 - **Stream key.** The upload goes only to a YouTube stream of ingestion type **DASH**; the saved one is
   used while it fits the picture, otherwise another is taken or made. An own DASH ingestion URL can be set
   instead of a linked account. The RTMP/RTMPS mode sends a **test signal only**.
@@ -31,8 +32,7 @@ HTTP: anyone on the network can control the stream and the linked account.
 |---|---|
 | Capture, automatic broadcast, DASH to YouTube from a PS5 12.40 | works (short live tests) |
 | Account linking on the console | works |
-| Drawn in-game overlay | removed: crashed other programs |
-| 0.1.1 on a console | **not yet checked** |
+| In-game menu of 0.1.0 | host tests; starts on a PS5 12.40, **not confirmed on screen** |
 | Long sessions, the 60 minute limit, pause and a new recording | simulation only |
 | Effect on game performance | not measured |
 | RTMP / RTMPS test signal | Linux, against a local ffmpeg server |

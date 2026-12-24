@@ -414,7 +414,7 @@ int main(void) {
     a.port = 8083;
     a.pad_user_id = active_uid;
     a.pad_handle = -1;
-    a.observe = 1; /* this is the development loader: the Share menu is watched */
+    a.observe = 0; /* observer hooks have no shared-library check: off */
     int missing = resolve(shell, &a, &threads);
     if (missing) { say("%d symbol(s) missing: aborting", missing); return 1; }
 
