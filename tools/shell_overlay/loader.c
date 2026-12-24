@@ -303,11 +303,48 @@ static size_t find_ctx_offset(const uint8_t *blob, size_t len) {
     return (size_t)-1;
 }
 
+/* One logged call: the raw registers, and what pointer arguments point to. A MonoString
+ * (length at +16, UTF-16 from +20) and the first bytes of other objects are read here, in
+ * the loader, where a bad address only makes the read fail. */
+static void describe(pid_t pid, uint64_t v, char *out, size_t max) {
+    out[0] = 0;
+    if (v < 0x100000 || v > 0x00007fffffffffffULL) return;
+    uint8_t buf[96];
+    if (kernel_proc_copyout(pid, (intptr_t)v, buf, sizeof buf)) return;
+    int32_t len;
+    memcpy(&len, buf + 16, 4);
+    if (len > 0 && len < 36) {
+        char text[40];
+        int ok = 1, n = 0;
+        for (int i = 0; i < len && ok; i++) {
+            uint16_t c = (uint16_t)(buf[20 + 2 * i] | (buf[21 + 2 * i] << 8));
+            if (c < 32 || c > 126) ok = 0; else text[n++] = (char)c;
+        }
+        if (ok) { text[n] = 0; snprintf(out, max, " \"%s\"", text); return; }
+    }
+    snprintf(out, max, " ->%02x%02x%02x%02x%02x%02x%02x%02x %02x%02x%02x%02x%02x%02x%02x%02x", buf[0], buf[1], buf[2],
+             buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9], buf[10], buf[11], buf[12], buf[13], buf[14], buf[15]);
+}
+
+static void show_event(pid_t pid, const struct overlay_args *snap, const struct ov_obs_event *e) {
+    const char *name = e->slot < OV_OBS_SLOTS ? snap->obs_name[e->slot] : "?";
+    if (e->phase) { say("OBS %s returned 0x%llx", name, (unsigned long long)e->arg[0]); return; }
+    unsigned argc = e->slot < OV_OBS_SLOTS ? snap->obs_argc[e->slot] : 0;
+    char line[900];
+    size_t at = (size_t)snprintf(line, sizeof line, "OBS %s(%u params) regs:", name, argc);
+    for (int i = 0; i < 6 && at < sizeof line - 200; i++) {
+        char d[120];
+        describe(pid, e->arg[i], d, sizeof d);
+        at += (size_t)snprintf(line + at, sizeof line - at, " [%d]=0x%llx%s", i, (unsigned long long)e->arg[i], d);
+    }
+    say("%s", line);
+}
+
 static intptr_t start_overlay(pid_t pid, const struct overlay_args *a, const struct thread_calls *t, intptr_t *tramp_base) {
     size_t ctx_off = find_ctx_offset(overlay_blob, sizeof overlay_blob);
     if (ctx_off == (size_t)-1) { say("ctx sentinel not found in blob"); return 0; }
 
-    size_t code = (sizeof overlay_blob + 16 + 3 * TRAMP_SIZE + PAGE - 1) & ~(size_t)(PAGE - 1);
+    size_t code = (sizeof overlay_blob + 16 + (3 + OV_OBS_SLOTS) * TRAMP_SIZE + PAGE - 1) & ~(size_t)(PAGE - 1);
     size_t data = (sizeof *a + 0x1000 + PAGE - 1) & ~(size_t)(PAGE - 1);
     size_t stack = 4 * PAGE, rw_size = data + stack;
     intptr_t result = 0;
@@ -377,6 +414,7 @@ int main(void) {
     a.port = 8083;
     a.pad_user_id = active_uid;
     a.pad_handle = -1;
+    a.observe = 1; /* this is the development loader: the Share menu is watched */
     int missing = resolve(shell, &a, &threads);
     if (missing) { say("%d symbol(s) missing: aborting", missing); return 1; }
 
@@ -384,8 +422,10 @@ int main(void) {
     intptr_t remote = start_overlay(shell, &a, &threads, &tramp_base);
     if (!remote) return 1;
 
-    struct ov_hook_slot h_upd = {0};
-    int tried_upd = 0, notified = 0;
+    struct ov_hook_slot h_upd = {0}, h_obs[OV_OBS_SLOTS];
+    int tried_upd = 0, notified = 0, tried_obs[OV_OBS_SLOTS] = {0};
+    uint32_t obs_seen = 0;
+    memset(h_obs, 0, sizeof h_obs);
     uint32_t last_stage = 0;
 
     while (!got_signal) {
@@ -405,6 +445,21 @@ int main(void) {
             install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook),
                          &h_upd, tramp_base, "PUI.Application.Update");
         }
+        for (int i = 0; i < OV_OBS_SLOTS; i++)
+            if (snap.obs_hook[i].requested && !tried_obs[i]) {
+                tried_obs[i] = 1;
+                h_obs[i] = snap.obs_hook[i];
+                install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, obs_hook) +
+                                        (intptr_t)(i * sizeof(struct ov_hook_slot)),
+                             &h_obs[i], tramp_base + (intptr_t)((1 + i) * TRAMP_SIZE), snap.obs_name[i]);
+            }
+        while (obs_seen < snap.obs_count && snap.obs_count - obs_seen <= OV_OBS_LOG) {
+            const struct ov_obs_event *e = &snap.obs_log[obs_seen % OV_OBS_LOG];
+            if (!e->seq) break;
+            show_event(shell, &snap, e);
+            obs_seen++;
+        }
+        if (snap.obs_count - obs_seen > OV_OBS_LOG) obs_seen = snap.obs_count;
         if (snap.stage == OV_STAGE_HOOKED && !notified) {
             notified = 1;
             notify("ProsperoCast HUD active (hold L1+R1+Touchpad 2s)");
@@ -436,6 +491,7 @@ int main(void) {
     }
 
     restore_hook(shell, &h_upd, "PUI.Application.Update");
+    for (int i = 0; i < OV_OBS_SLOTS; i++) restore_hook(shell, &h_obs[i], "observer");
     say("overlay unloaded cleanly");
     if (journal) fclose(journal);
     return 0;

@@ -540,6 +540,95 @@ static void run_text(struct mono_ctx *m, struct ov_ui_widgets *u, int id, uint32
 }
 
 /* Reflects Widget removal methods and PUI.Application.Update signature once at startup. */
+
+/* ---------- Observer hooks: record, never change ---------- */
+#ifdef OVERLAY_BLOB
+static uint64_t obs_record(int slot, void *a0, void *a1, void *a2, void *a3, void *a4, void *a5) {
+    struct overlay_args *a = ctx_args();
+    if (!a || !a->obs_hook[slot].trampoline) return 0;
+    uint64_t (*orig)(void *, void *, void *, void *, void *, void *) =
+        (uint64_t (*)(void *, void *, void *, void *, void *, void *))(uintptr_t)a->obs_hook[slot].trampoline;
+    uint32_t at = __atomic_fetch_add(&a->obs_count, 1, __ATOMIC_RELAXED) % OV_OBS_LOG;
+    struct ov_obs_event *e = &a->obs_log[at];
+    e->slot = (uint32_t)slot; e->phase = 0;
+    e->arg[0] = (uint64_t)(uintptr_t)a0; e->arg[1] = (uint64_t)(uintptr_t)a1; e->arg[2] = (uint64_t)(uintptr_t)a2;
+    e->arg[3] = (uint64_t)(uintptr_t)a3; e->arg[4] = (uint64_t)(uintptr_t)a4; e->arg[5] = (uint64_t)(uintptr_t)a5;
+    __atomic_store_n(&e->seq, 1, __ATOMIC_RELEASE);
+    uint64_t r = orig(a0, a1, a2, a3, a4, a5);
+    at = __atomic_fetch_add(&a->obs_count, 1, __ATOMIC_RELAXED) % OV_OBS_LOG;
+    e = &a->obs_log[at];
+    e->slot = (uint32_t)slot; e->phase = 1;
+    e->arg[0] = r;
+    __atomic_store_n(&e->seq, 1, __ATOMIC_RELEASE);
+    return r;
+}
+#define OBS_HOOK(N) \
+    static uint64_t obs_hook##N(void *a0, void *a1, void *a2, void *a3, void *a4, void *a5) { \
+        return obs_record(N, a0, a1, a2, a3, a4, a5); \
+    }
+OBS_HOOK(0) OBS_HOOK(1) OBS_HOOK(2) OBS_HOOK(3) OBS_HOOK(4) OBS_HOOK(5)
+OBS_HOOK(6) OBS_HOOK(7) OBS_HOOK(8) OBS_HOOK(9) OBS_HOOK(10) OBS_HOOK(11)
+static uint64_t obs_hook_address(int i) {
+    switch (i) {
+    case 0: return (uint64_t)(uintptr_t)&obs_hook0;
+    case 1: return (uint64_t)(uintptr_t)&obs_hook1;
+    case 2: return (uint64_t)(uintptr_t)&obs_hook2;
+    case 3: return (uint64_t)(uintptr_t)&obs_hook3;
+    case 4: return (uint64_t)(uintptr_t)&obs_hook4;
+    case 5: return (uint64_t)(uintptr_t)&obs_hook5;
+    case 6: return (uint64_t)(uintptr_t)&obs_hook6;
+    case 7: return (uint64_t)(uintptr_t)&obs_hook7;
+    case 8: return (uint64_t)(uintptr_t)&obs_hook8;
+    case 9: return (uint64_t)(uintptr_t)&obs_hook9;
+    case 10: return (uint64_t)(uintptr_t)&obs_hook10;
+    default: return (uint64_t)(uintptr_t)&obs_hook11;
+    }
+}
+#else
+static uint64_t obs_hook_address(int i) { (void)i; return 0; }
+#endif
+
+static void observe_add(struct mono_ctx *m, void *cls, const char *cname, const char *method) {
+    struct overlay_args *a = m->a;
+    void *iter = 0, *fn;
+    while (cls && (fn = a->mono_class_get_methods(cls, &iter)) != 0) {
+        const char *mn = a->mono_method_get_name(fn);
+        if (!mn || !ov_streq(mn, method)) continue;
+        for (int i = 0; i < OV_OBS_SLOTS; i++) {
+            if (a->obs_hook[i].target) continue;
+            void *native = a->mono_compile_method(fn);
+            void *sig = a->mono_method_signature(fn);
+            if (!native) return;
+            a->obs_argc[i] = sig ? a->mono_signature_get_param_count(sig) : 0;
+            a->obs_hook[i].target = (uint64_t)(uintptr_t)native;
+            a->obs_name[i][0] = 0;
+            ov_strcat(a->obs_name[i], sizeof a->obs_name[i], cname);
+            ov_strcat(a->obs_name[i], sizeof a->obs_name[i], ".");
+            ov_strcat(a->obs_name[i], sizeof a->obs_name[i], method);
+            break;
+        }
+    }
+}
+
+static void observe_discover(struct mono_ctx *m) {
+    void *cap = mono_img(m, "Sce.Vsh.ShellUI.CaptureMenu", "/system_ex/common_ex/lib/Sce.Vsh.ShellUI.CaptureMenu.dll");
+    void *bro = mono_img(m, "Sce.Vsh.ShellUI.Broadcast", "/system_ex/common_ex/lib/Sce.Vsh.ShellUI.Broadcast.dll");
+    void *ext = cap ? m->a->mono_class_from_name(cap, "Sce.Vsh.ShellUI.CaptureMenu", "ExtUtil") : 0;
+    void *gls = bro ? m->a->mono_class_from_name(bro, "Sce.Vsh.ShellUI.Broadcast.Broadcaster.Core", "GlsShortCutCommandHandler") : 0;
+    observe_add(m, gls, "Gls", "StartBroadcastFromGameTitle");
+    observe_add(m, gls, "Gls", "StopBroadcastFromGameTitle");
+    observe_add(m, ext, "Ext", "StartRecording");
+    observe_add(m, ext, "Ext", "StopRecording");
+    observe_add(m, ext, "Ext", "RestartRecording");
+    observe_add(m, ext, "Ext", "CaptureVideoClip");
+    observe_add(m, ext, "Ext", "SaveVideoClip");
+    for (int i = 0; i < OV_OBS_SLOTS; i++)
+        if (m->a->obs_hook[i].target) {
+            m->a->obs_hook[i].hook = obs_hook_address(i);
+            m->a->obs_hook[i].requested = 1;
+        }
+}
+
 static int reflect_shell_ui(struct mono_ctx *m) {
     struct ov_ui_widgets *u = &m->a->ui;
     u->pui_img = mono_img(m, "Sce.PlayStation.PUI", "/system_ex/common_ex/lib/Sce.PlayStation.PUI.dll");
@@ -598,6 +687,10 @@ static int reflect_shell_ui(struct mono_ctx *m) {
             ov_strcpy(m->a->update_sig, sizeof m->a->update_sig, "PUI.Application.Update");
         }
     }
+
+
+    /* Observers: the Share menu's recording and broadcast methods, when the loader asks. */
+    if (m->a->observe) observe_discover(m);
 
     /* Discover GamePad.GetData(int) in Core or PUI assembly for ShellUI-only pad polling. */
     void *core_img = mono_img(m, "Sce.PlayStation.Core", "/system_ex/common_ex/lib/Sce.PlayStation.Core.dll");
@@ -1243,7 +1336,10 @@ void overlay_main(struct overlay_args *a) {
 
     /* Wait up to 5 seconds for loader to install trampoline. */
     for (int i = 0; i < 500 && !a->stop_requested; i++) {
-        if (!a->update_hook.requested || a->update_hook.installed) break;
+        int waiting = a->update_hook.requested && !a->update_hook.installed;
+        for (int k = 0; k < OV_OBS_SLOTS; k++)
+            if (a->obs_hook[k].requested && !a->obs_hook[k].installed && i < 300) waiting = 1;
+        if (!waiting) break;
         a->usleep(10000);
     }
 #endif

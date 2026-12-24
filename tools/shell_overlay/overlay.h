@@ -241,6 +241,19 @@ struct ov_ui_widgets {
     char scene_name[32];
 };
 
+/* Observer hooks (ps5-overlay.elf only): the Share menu's recording and broadcast methods
+ * are watched, never changed: each call is logged with its raw argument registers and the
+ * original runs as before. The loader reads the log and dereferences pointers itself. */
+#define OV_OBS_SLOTS 12
+#define OV_OBS_LOG 64
+struct ov_obs_event {
+    volatile uint32_t seq; /* written last: 1 + the event's index */
+    uint32_t slot;
+    uint32_t phase;        /* 0 call, 1 return (arg[0] holds rax) */
+    uint32_t thread_tag;
+    uint64_t arg[6];
+};
+
 struct overlay_args {
 #define OV_FIELD(name, type, parameters) type (*name) parameters;
     OVERLAY_MONO(OV_FIELD)
@@ -276,6 +289,13 @@ struct overlay_args {
     struct ov_hook_slot update_hook;
     struct ov_hook_slot pad_state_hook;
     struct ov_hook_slot pad_read_hook;
+
+    uint32_t observe; /* the loader asks for the observer hooks */
+    uint32_t obs_argc[OV_OBS_SLOTS];
+    char obs_name[OV_OBS_SLOTS][56];
+    struct ov_hook_slot obs_hook[OV_OBS_SLOTS];
+    volatile uint32_t obs_count;
+    struct ov_obs_event obs_log[OV_OBS_LOG];
 
     /* Shared state and UI widgets */
     struct ov_shared_state shared;
