@@ -267,7 +267,8 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
     <section class="card info">
       <h2><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg>Stream Info</h2>
       <form id="info">
-        <div class="field"><label for="title">Title</label><input id="title" maxlength="100" autocomplete="off"><span id="titleCount" class="count"></span></div>
+        <div class="field"><label for="title">Title</label><input id="title" maxlength="100" autocomplete="off"><span id="titleCount" class="count"></span>
+          <label class="check"><input id="titleAuto" type="checkbox"><span data-t="titleAuto"></span></label><p id="gameNow" class="muted"></p></div>
         <div class="field"><label for="description">Description</label><textarea id="description" maxlength="900" rows="2"></textarea><span id="descriptionCount" class="count"></span></div>
         <div class="field"><span>Visibility</span>
           <div class="seg" role="radiogroup" aria-label="Visibility">
@@ -418,13 +419,13 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
 <script>
 "use strict";
 const T={
-ru:{padTitle:"Комбинация геймпада для оверлея",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Синхронизируется с внутриигровым оверлеем в SceShellUI (память игр не изменяется).",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW 12.40",
+ru:{padTitle:"Комбинация геймпада для оверлея",hotkey:"Комбинация вызова оверлея (удерживать 2 с)",key_touchpad:"L1 + R1 + Touchpad (по умолчанию)",key_right:"L1 + R1 + Вправо",key_left:"L1 + R1 + Влево",key_up:"L1 + R1 + Вверх",key_down:"L1 + R1 + Вниз",hotkeySaved:"Комбинация сохранена: ",padNote:"Синхронизируется с внутриигровым оверлеем в SceShellUI (память игр не изменяется).",paused:"Пауза: отправка остановлена (возобновить в Overlay)",hero:"Готовы к эфиру?",heroText:"Прямой аппаратный захват VP9 1080p60 и Opus с PS5 FW {fw}",
 modeRtmp:"Проверка связи",modeTest:"цветные полосы, без игры",
 step1:"1. Аккаунт YouTube привязан",step1Url:"1. Задан Ingestion URL",
 step2:"2. Create → Начать новую запись",step3:"3. Идёт отправка DASH",
 guideNote:"Формат клипов — WebM, 1080p. Запись длится до 60 минут.",
 videoBuffer:"Видеобуфер: непрочитано",audioBuffer:"Аудиобуфер: непрочитано",queue:"Очередь отправки",
-kids:"Контент для детей",kidsHint:"Ваше заявление для YouTube",infoNote:"Задан ручной Ingestion URL: эти поля не используются.",
+kids:"Контент для детей",titleAuto:"Название по игре («Игра Streaming Gameplay»)",gameNow:"Сейчас запущено: ",gameNone:"Игра не запущена, будет написанное название",kidsHint:"Ваше заявление для YouTube",infoNote:"Задан ручной Ingestion URL: эти поля не используются.",
 save:"Сохранить",saved:"Сохранено",bitrate:"Битрейт, Mbps",dropped:"Дроп кадров",gaps:"Разрывы захвата",uploaded:"Отправлено, МБ",uptime:"В эфире",reconnects:"Переподключения",system:"Система",menuToggle:"Открыть / закрыть меню в игре",menuSent:"Команда меню отправлена на консоль",probe:"Список модулей захвата",
 idle:"Ожидание",connecting:"Подключение…",waiting:"Ждём запись на консоли: Create → Начать новую запись",live:"В эфире (тестовый сигнал)",onAir:"Идёт отправка",error:"Ошибка",offline:"Нет связи с PS5",
 ringOn:"идёт",ringWait:"ждём запись",ringOff:"не читается",ringTest:"тестовый сигнал",
@@ -442,13 +443,13 @@ testNote:"Захват игры идёт только через DASH. По RTMP
 server:"Сервер",custom:"Свой RTMP сервер",keySaved:"Ключ сохранён. Оставьте пустым, чтобы не менять",keyNone:"Вставьте ключ трансляции",clearKey:"Удалить сохранённый ключ",
 quality:"Качество тестового сигнала",audio:"Звук включён",volume:"Громкость",show:"Показать",hide:"Скрыть",
 confirmQuit:"Остановить эфир и выгрузить ELF?",gone:"Процесс завершён. Чтобы запустить снова, отправьте ELF на PS5.",wait:"Подождите…"},
-en:{padTitle:"Overlay controller shortcut",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Synced with the SceShellUI in-game overlay (game memory is not patched).",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW 12.40",
+en:{padTitle:"Overlay controller shortcut",hotkey:"Overlay shortcut (hold for 2 s)",key_touchpad:"L1 + R1 + Touchpad (default)",key_right:"L1 + R1 + Right",key_left:"L1 + R1 + Left",key_up:"L1 + R1 + Up",key_down:"L1 + R1 + Down",hotkeySaved:"Shortcut saved: ",padNote:"Synced with the SceShellUI in-game overlay (game memory is not patched).",paused:"Paused: nothing is being sent (resume in Overlay)",hero:"Ready to Go Live?",heroText:"Direct hardware VP9 1080p60 & Opus capture from PS5 FW {fw}",
 modeRtmp:"Connection test",modeTest:"colour bars, not the game",
 step1:"1. YouTube Account Linked",step1Url:"1. Ingestion URL set",
 step2:"2. Press Create → Start Recording",step3:"3. Live DASH Uplink",
 guideNote:"Clip format WebM, 1080p. A recording lasts up to 60 minutes.",
 videoBuffer:"Video buffer: unread",audioBuffer:"Audio buffer: unread",queue:"Upload queue",
-kids:"Made for kids",kidsHint:"Your declaration to YouTube",infoNote:"A manual ingestion URL is set: these fields are not used.",
+kids:"Made for kids",titleAuto:"Title from the game (“Game Streaming Gameplay”)",gameNow:"Running now: ",gameNone:"No game running, the written title is used",kidsHint:"Your declaration to YouTube",infoNote:"A manual ingestion URL is set: these fields are not used.",
 save:"Save",saved:"Saved",bitrate:"Bitrate, Mbps",dropped:"Dropped frames",gaps:"Capture gaps",uploaded:"Uploaded, MB",uptime:"On air",reconnects:"Reconnects",system:"System",menuToggle:"Open / close the in-game menu",menuSent:"Menu command sent to the console",probe:"List capture modules",
 idle:"Idle",connecting:"Connecting…",waiting:"Waiting for a recording: Create → Start new recording",live:"Live (test signal)",onAir:"Uploading",error:"Error",offline:"No connection to the PS5",
 ringOn:"arriving",ringWait:"waiting for a recording",ringOff:"not being read",ringTest:"test signal",
@@ -485,7 +486,11 @@ function counts(){
 function paint(){
   const s=status,dash=output==="dash",on=running(),onAir=s.state==="live"&&s.source!=="test";
   document.documentElement.lang=lang;
-  all("[data-t]").forEach(e=>set(e,t(e.dataset.t)));
+  all("[data-t]").forEach(e=>set(e,t(e.dataset.t).replace("{fw}",status.firmware||"")));
+  const auto=$("titleAuto").checked;
+  $("title").disabled=auto&&!!status.game;
+  if(auto&&status.game)$("title").value=status.auto_title;
+  set($("gameNow"),auto?(status.game?t("gameNow")+status.game:t("gameNone")):"");
   set($("padCombo"),status.hotkey_label?status.hotkey_label+(lang==="ru"?" (2 с).":" (2 s)."):"");
   all("[data-title]").forEach(e=>e.title=t(e.dataset.title));
   all("[data-tab]").forEach(e=>{const here=e.dataset.tab===tab;if(here)e.setAttribute("aria-current","page");else e.removeAttribute("aria-current");$("tab-"+e.dataset.tab).hidden=!here});
@@ -533,7 +538,7 @@ const privacy=()=>(document.querySelector("[name=privacy]:checked")||{value:"pri
 async function load(){
   const c=await (await fetch("/api/config")).json();
   lang=c.lang;output=c.output;keySet=c.key_set;dashHost=c.dash_host;
-  $("title").value=c.title;$("description").value=c.description;$("kids").checked=c.kids;$("hotkey").value=c.overlay_hotkey;
+  $("title").value=c.title;$("titleAuto").checked=c.title_auto;$("description").value=c.description;$("kids").checked=c.kids;$("hotkey").value=c.overlay_hotkey;
   all("[name=privacy]").forEach(e=>e.checked=e.value===c.privacy);
   $("url").value=c.url;$("preset").value=c.preset;$("audio").checked=c.audio;$("volume").value=c.volume;set($("volumeValue"),String(c.volume));
   syncServer();loaded=true;paint();
@@ -570,7 +575,7 @@ function paintYoutube(){
 }
 function syncServer(){const s=$("server");s.value=[...s.options].some(o=>o.value===$("url").value)?$("url").value:""}
 async function save(){
-  await post("/api/config",{output,dash:$("dash").value.trim(),title:$("title").value.trim(),description:$("description").value,privacy:privacy(),kids:$("kids").checked,url:$("url").value.trim(),key:$("key").value.trim(),preset:$("preset").value,audio:$("audio").checked,volume:+$("volume").value,lang});
+  await post("/api/config",{output,dash:$("dash").value.trim(),...($("titleAuto").checked&&status.game?{}:{title:$("title").value.trim()}),title_auto:$("titleAuto").checked,description:$("description").value,privacy:privacy(),kids:$("kids").checked,url:$("url").value.trim(),key:$("key").value.trim(),preset:$("preset").value,audio:$("audio").checked,volume:+$("volume").value,lang});
   $("key").value="";$("dash").value="";dirty=false;await load();
   return t("savedOn")+"config.json";
 }
@@ -650,7 +655,7 @@ youtube("streamCheck","stream-check");
 $("streamNew").addEventListener("click",()=>{if(confirm(t("confirmKey")))act(async()=>{await post("/api/youtube/stream-new");return t("keyMade")})});
 $("unlink").addEventListener("click",()=>{if(confirm(t("confirmUnlink")))act(async()=>{await post("/api/youtube/unlink")})});
 $("lang").addEventListener("click",()=>{lang=lang==="ru"?"en":"ru";paint();act(async()=>{await post("/api/config",{lang})})});
-$("title").addEventListener("input",counts);$("description").addEventListener("input",counts);
+$("title").addEventListener("input",counts);$("titleAuto").addEventListener("change",()=>{if(!$("titleAuto").checked&&$("title").disabled)$("title").disabled=false;paint();counts()});$("description").addEventListener("input",counts);
 $("hotkey").addEventListener("input",e=>e.stopPropagation());
 $("hotkey").addEventListener("change",e=>{e.stopPropagation();const key=$("hotkey").value;act(async()=>{
   try{await post("/api/config",{overlay_hotkey:key})}catch(x){$("hotkey").value=status.hotkey;throw x}

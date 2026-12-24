@@ -322,7 +322,10 @@ static void *run_dash(void *argument) {
         log_line("creating a YouTube broadcast");
         struct media_status picture;
         media_status(m, &picture);
-        url = youtube_go_live(c->title, c->description, c->privacy, c->kids, picture.height, &cancel, &live, error,
+        char title[400];
+        config_title(c, title, sizeof title);
+        log_line("broadcast title: %s", title);
+        url = youtube_go_live(title, c->description, c->privacy, c->kids, picture.height, &cancel, &live, error,
                               sizeof error)
                   ? NULL : live.ingest;
         if (url) log_line("broadcast %s created", live.broadcast);

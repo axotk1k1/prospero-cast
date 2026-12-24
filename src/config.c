@@ -37,7 +37,7 @@ const struct preset PRESETS[4] = {
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static char path[600];
 static struct config current = {.url = "rtmp://a.rtmp.youtube.com/live2", .output = "dash", .overlay_hotkey = "touchpad", .preset = "720p30",
-                                .title = "PS5", .privacy = "private",
+                                .title = "PS5", .privacy = "private", .title_auto = 1,
                                 .audio = 1, .volume = 100, .lang = "ru"};
 
 const struct preset *preset_find(const char *id) {
@@ -132,6 +132,8 @@ static const char *merge(struct config *c, const char *json) {
     }
     if ((r = json_get(json, "kids", value, sizeof value)) < 0) return "bad flag";
     if (r) next.kids = !strcmp(value, "true");
+    if ((r = json_get(json, "title_auto", value, sizeof value)) < 0) return "bad flag";
+    if (r) next.title_auto = !strcmp(value, "true");
     if ((r = json_get(json, "overlay_hotkey", value, sizeof value)) < 0) return "bad shortcut";
     if (r) {
         if (!hotkey_find(value)) return "unknown shortcut";
@@ -211,8 +213,9 @@ static int save(const struct config *c) {
     json_escape(description, sizeof description, c->description);
     int n = snprintf(text, sizeof text,
                      "{\"url\":\"%s\",\"key\":\"%s\",\"dash\":\"%s\",\"output\":\"%s\",\"title\":\"%s\","
-                     "\"description\":\"%s\",\"privacy\":\"%s\",\"kids\":%s,\"overlay_hotkey\":\"%s\",\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}\n",
+                     "\"description\":\"%s\",\"privacy\":\"%s\",\"kids\":%s,\"title_auto\":%s,\"overlay_hotkey\":\"%s\",\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}\n",
                      url, key, dash, c->output, title, description, c->privacy, c->kids ? "true" : "false",
+                     c->title_auto ? "true" : "false",
                      c->overlay_hotkey, c->preset,
                      c->audio ? "true" : "false", c->volume, c->lang);
     if (n < 0 || (size_t)n >= sizeof text) return -1;
@@ -252,4 +255,30 @@ const char *config_apply(const char *json) {
     if (!error) current = next;
     pthread_mutex_unlock(&mutex);
     return error;
+}
+
+void config_title(const struct config *c, char *out, size_t max) {
+    char game[160];
+    if (c->title_auto && game_current(game, sizeof game)) {
+        /* 100 characters at most, and none that YouTube refuses */
+        char name[160];
+        size_t n = 0;
+        for (const char *p = game; *p && n < sizeof name - 1; p++)
+            if ((unsigned char)*p >= 0x20 && *p != '<' && *p != '>') name[n++] = *p;
+        name[n] = 0;
+        utf8_trim(name);
+        static const char SUFFIX[] = " Streaming Gameplay";
+        size_t letters = 0, keep = 0;
+        for (size_t i = 0; name[i]; i++) {
+            if ((name[i] & 0xC0) != 0x80) {
+                if (letters + sizeof SUFFIX - 1 >= 100) break;
+                letters++;
+            }
+            keep = i + 1;
+        }
+        while (name[keep] && (name[keep] & 0xC0) == 0x80) keep++;
+        snprintf(out, max, "%.*s%s", (int)keep, name, SUFFIX);
+        return;
+    }
+    snprintf(out, max, "%s", c->title);
 }

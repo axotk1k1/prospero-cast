@@ -104,10 +104,16 @@ static void api_status(int fd) {
         log_json(log, 40 * 1024);
         struct config c = config_get();
         const struct hotkey *k = hotkey_find(c.overlay_hotkey);
+        char game[160], game_json[400], title[400], title_json[800], firmware[16];
+        (void)game_current(game, sizeof game);
+        json_escape(game_json, sizeof game_json, game);
+        config_title(&c, title, sizeof title);
+        json_escape(title_json, sizeof title_json, title);
+        firmware_text(firmware, sizeof firmware);
         int n = snprintf(body, 48 * 1024,
                          "{\"app\":\"" APP_NAME "\",\"version\":\"" APP_VERSION "\",\"hotkey\":\"%s\","
-                         "\"hotkey_label\":\"%s\",%s,\"log\":%s}",
-                         k->id, k->label, stream, log);
+                         "\"hotkey_label\":\"%s\",\"firmware\":\"%s\",\"game\":\"%s\",\"auto_title\":\"%s\",%s,\"log\":%s}",
+                         k->id, k->label, firmware, game_json, title_json, stream, log);
         respond(fd, 200, "application/json", body, (size_t)n);
     } else reply(fd, 500, "out of memory");
     free(body);
@@ -127,9 +133,9 @@ static void api_config(int fd) {
     int n = snprintf(body, sizeof body,
                      "{\"url\":\"%s\",\"output\":\"%s\",\"dash_host\":\"%s\",\"title\":\"%s\",\"description\":\"%s\","
                      "\"privacy\":\"%s\","
-                     "\"kids\":%s,\"overlay_hotkey\":\"%s\",\"key_set\":%s,\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}",
+                     "\"kids\":%s,\"title_auto\":%s,\"overlay_hotkey\":\"%s\",\"key_set\":%s,\"preset\":\"%s\",\"audio\":%s,\"volume\":%d,\"lang\":\"%s\"}",
                      url, c.output, host, title, description, c.privacy, c.kids ? "true" : "false",
-                     c.overlay_hotkey, *c.key ? "true" : "false",
+                     c.title_auto ? "true" : "false", c.overlay_hotkey, *c.key ? "true" : "false",
                      c.preset, c.audio ? "true" : "false", c.volume, c.lang);
     respond(fd, 200, "application/json", body, (size_t)n);
 }

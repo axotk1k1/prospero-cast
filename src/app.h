@@ -23,6 +23,9 @@ int json_get(const char *json, const char *key, char *out, size_t max);
 /* A scalar inside nested objects and arrays, e.g. "items.0.snippet.title". Same results. */
 int json_path(const char *json, const char *path, char *out, size_t max);
 
+/* Cuts a trailing half character off text that was truncated by bytes. */
+void utf8_trim(char *text);
+
 /* config.c */
 #define URL_MAX 512
 #define KEY_MAX 256
@@ -36,6 +39,7 @@ struct config {
     char description[DESCRIPTION_MAX];
     char privacy[10];   /* "private", "unlisted" or "public" */
     int kids;           /* the owner's "made for kids" declaration */
+    int title_auto;     /* the title is "<game> Streaming Gameplay", made when the broadcast is */
     char overlay_hotkey[10]; /* an id of HOTKEYS */
     char preset[16];
     int audio, volume;
@@ -52,6 +56,14 @@ void config_init(const char *dir);
 struct config config_get(void);
 /* Applies the members present in a JSON body and saves. Returns NULL or an error text. */
 const char *config_apply(const char *json);
+
+/* The title of the broadcast: with title_auto, "<game> Streaming Gameplay" for the game that is
+ * running (else the written title). */
+void config_title(const struct config *c, char *out, size_t max);
+
+/* game.c: the game in the foreground ("" and 0 when none) and the system software version, "12.40". */
+int game_current(char *name, size_t max);
+void firmware_text(char *out, size_t max);
 
 /* Creates the directories a file lives in (mode 0755); ones that exist are left alone. */
 void make_parents(const char *file);

@@ -172,3 +172,12 @@ int json_path(const char *json, const char *path, char *out, size_t max) {
     out[end - p] = 0;
     return 1;
 }
+
+void utf8_trim(char *text) {
+    size_t n = strlen(text), start = n;
+    while (start && (text[start - 1] & 0xC0) == 0x80) start--; /* continuation bytes at the end */
+    if (!start) return;
+    unsigned char lead = (unsigned char)text[start - 1];
+    size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+    if (lead >= 0xC0 && n - (start - 1) < need) text[start - 1] = 0;
+}

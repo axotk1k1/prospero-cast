@@ -101,17 +101,17 @@ KERNEL_LOCKED := kernel_get_fw_version kernel_copyin kernel_copyout kernel_get_p
                  kernel_dynlib_dlsym kernel_dynlib_mapbase_addr
 KERNEL_WRAP := $(foreach f,$(KERNEL_LOCKED),-Wl,--wrap=$(f))
 
-$(ELF): $(SOURCES) src/source_capture.c src/shell_overlay.c src/shell_overlay.h $(SO)/hud_gfx.c $(SO)/hud_gfx.h $(SO)/hud_font.h $(SO_HEADERS) $(OP)/pt.c $(OP)/pt.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h build/overlay_blob.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/shell_overlay.c $(SO)/hud_gfx.c $(OP)/pt.c src/kernel_lock.c \
+$(ELF): $(SOURCES) src/source_capture.c src/game.c src/shell_overlay.c src/shell_overlay.h $(SO)/hud_gfx.c $(SO)/hud_gfx.h $(SO)/hud_font.h $(SO_HEADERS) $(OP)/pt.c $(OP)/pt.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h build/overlay_blob.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/game.c src/shell_overlay.c $(SO)/hud_gfx.c $(OP)/pt.c src/kernel_lock.c \
 		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lSceUserService -lpthread -ldl
 
-$(HOST): $(SOURCES) src/media_file.c $(HEADERS) $(PAGES)
-	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(SOURCES) src/media_file.c -lssl -lcrypto -pthread -ldl
+$(HOST): $(SOURCES) src/media_file.c src/game_none.c $(HEADERS) $(PAGES)
+	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(SOURCES) src/media_file.c src/game_none.c -lssl -lcrypto -pthread -ldl
 
 host-hevc: $(HOSTHEVC)
-$(HOSTHEVC): $(SOURCES) src/media_none.c src/source_file.c src/hevc.c src/hevc.h $(HEADERS) $(PAGES)
+$(HOSTHEVC): $(SOURCES) src/game_none.c src/media_none.c src/source_file.c src/hevc.c src/hevc.h $(HEADERS) $(PAGES)
 	$(HOST_CC) $(CFLAGS) -D_GNU_SOURCE -Ibuild -o $@ $(filter-out src/source_test.c,$(SOURCES)) \
-		src/media_none.c src/source_file.c src/hevc.c -lssl -lcrypto -pthread -ldl
+		src/media_none.c src/game_none.c src/source_file.c src/hevc.c -lssl -lcrypto -pthread -ldl
 
 test: $(HOST) $(HOSTHEVC)
 	python3 -m unittest discover -s tests -v
