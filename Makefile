@@ -28,10 +28,11 @@ HOSTHEVC := build/prospero-cast-host-hevc
 DUMP    := ps5-capture-dump.elf
 SHMDUMP := ps5-shm-dump.elf
 SHMWATCH := ps5-shm-watch.elf
+DLLDUMP := ps5-dll-dump.elf
 OVERLAY := ps5-overlay.elf
 
 .PHONY: overlay overlay-probe all dump shm-dump shm-watch host host-hevc test check deploy clean
-all: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+all: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
 dump: $(DUMP)
 $(DUMP): tools/capture_dump.c
 	$(SDK_CC) $(CFLAGS) -o $@ tools/capture_dump.c -lkernel
@@ -39,6 +40,9 @@ shm-dump: $(SHMDUMP)
 $(SHMDUMP): tools/shm_dump.c
 	$(SDK_CC) $(CFLAGS) -o $@ tools/shm_dump.c -lkernel
 shm-watch: $(SHMWATCH)
+dll-dump: $(DLLDUMP)
+$(DLLDUMP): tools/dll_dump.c
+	$(SDK_CC) $(CFLAGS) -o $@ tools/dll_dump.c
 $(SHMWATCH): tools/shm_watch.c src/shm_ring.h
 	$(SDK_CC) $(CFLAGS) -o $@ tools/shm_watch.c -lkernel -lpthread
 host: $(HOST)
@@ -111,12 +115,13 @@ $(HOSTHEVC): $(SOURCES) src/media_none.c src/source_file.c src/hevc.c src/hevc.h
 
 test: $(HOST) $(HOSTHEVC)
 	python3 -m unittest discover -s tests -v
-check: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH)
+check: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
 	python3 tools/check_strings.py $(ELF)
 	python3 tools/check_strings.py $(OVERLAY)
 	python3 tools/check_strings.py $(DUMP)
 	python3 tools/check_strings.py $(SHMDUMP)
 	python3 tools/check_strings.py $(SHMWATCH)
+	python3 tools/check_strings.py $(DLLDUMP)
 deploy: $(ELF)
 	@test -n "$(PS5_HOST)" || { echo "Set PS5_HOST"; exit 1; }
 	$(PS5_PAYLOAD_SDK)/bin/prospero-deploy -h $(PS5_HOST) -p 9021 $(ELF)
