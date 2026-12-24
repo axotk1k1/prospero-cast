@@ -9,6 +9,7 @@
 #include "overlay_blob.h"
 #include "../tools/shell_overlay/hud_gfx.h"
 #include "../tools/shell_overlay/overlay.h"
+#include "../tools/shell_overlay/x86_hook.h"
 #include "../tools/overlay_probe/pt.h"
 #include <errno.h>
 #include <pthread.h>
@@ -29,7 +30,7 @@
 #define PAGE 0x4000
 #define BG_STACK (1024 * 1024)
 #define CTX_SENTINEL 0x5043545841524753ULL
-#define TRAMP_SIZE 64
+#define TRAMP_SIZE 96
 
 struct thread_calls { intptr_t attr_init, attr_stack, create; };
 
@@ -145,89 +146,26 @@ static int resolve(pid_t pid, struct overlay_args *a, struct thread_calls *t) {
     return missing;
 }
 
-static size_t x64_insn_len(const uint8_t *p, size_t avail) {
-    if (!avail) return 0;
-    size_t i = 0;
-    int rex = 0, op66 = 0;
-    while (i < avail) {
-        uint8_t b = p[i];
-        if (b == 0x66) { op66 = 1; i++; }
-        else if (b == 0xf2 || b == 0xf3 || b == 0x2e || b == 0x3e || b == 0x64 || b == 0x65) i++;
-        else break;
-    }
-    if (i < avail && (p[i] & 0xf0) == 0x40) rex = p[i++];
-    if (i >= avail) return 0;
-    uint8_t op = p[i++];
-    if (op == 0x90 || (op >= 0x50 && op <= 0x5f) || op == 0xc3 || op == 0xc9) return i;
-    if (op == 0x68) return i + 4 <= avail ? i + 4 : 0;
-    if (op == 0x6a) return i + 1 <= avail ? i + 1 : 0;
-    if (op >= 0xb8 && op <= 0xbf) {
-        size_t imm = (rex & 8) ? 8 : (op66 ? 2 : 4);
-        return i + imm <= avail ? i + imm : 0;
-    }
-    if (op == 0x0f) {
-        if (i >= avail) return 0;
-        uint8_t op2 = p[i++];
-        if (op2 == 0x1f || op2 == 0x1e || (op2 >= 0x40 && op2 <= 0x4f) || op2 == 0xaf || op2 == 0xb6 || op2 == 0xb7) {
-            if (i >= avail) return 0;
-            uint8_t modrm = p[i++];
-            uint8_t mod = modrm >> 6, rm = modrm & 7;
-            if (mod == 0 && rm == 5) return 0;
-            if (mod != 3 && rm == 4) { if (i >= avail) return 0; i++; }
-            if (mod == 1) i += 1;
-            else if (mod == 2) i += 4;
-            return i <= avail ? i : 0;
-        }
-        return 0;
-    }
-    int has_modrm = (op == 0x89 || op == 0x8b || op == 0x8d || op == 0x85 || op == 0x83 || op == 0x81 ||
-                     op == 0x31 || op == 0x33 || op == 0x39 || op == 0x3b || op == 0x29 || op == 0x2b ||
-                     op == 0x01 || op == 0x03 || op == 0x09 || op == 0x0b || op == 0x21 || op == 0x23 ||
-                     op == 0xc7 || op == 0xc6 || op == 0x88 || op == 0x8a || op == 0xff);
-    if (!has_modrm || i >= avail) return 0;
-    uint8_t modrm = p[i++];
-    uint8_t mod = modrm >> 6, rm = modrm & 7;
-    if (mod == 0 && rm == 5) return 0;
-    if (mod != 3 && rm == 4) {
-        if (i >= avail) return 0;
-        uint8_t sib = p[i++];
-        if (mod == 0 && (sib & 7) == 5) i += 4;
-    }
-    if (mod == 1) i += 1;
-    else if (mod == 2) i += 4;
-    if (op == 0x83 || op == 0xc6) i += 1;
-    else if (op == 0x81 || op == 0xc7) i += (op66 ? 2 : 4);
-    return i <= avail ? i : 0;
-}
-
-static size_t decode_prologue(const uint8_t *code, size_t max_len) {
-    size_t total = 0;
-    while (total < 12 && total < max_len) {
-        size_t step = x64_insn_len(code + total, max_len - total);
-        if (!step) return 0;
-        total += step;
-    }
-    return total >= 12 && total <= 28 ? total : 0;
-}
-
-/* 12-byte XOTEXT-safe absolute jump (movabs rax, dest; jmp rax). */
-static void make_abs_jmp(uint8_t out[12], uint64_t dest) {
-    out[0] = 0x48; out[1] = 0xb8;
-    memcpy(out + 2, &dest, 8);
-    out[10] = 0xff; out[11] = 0xe0;
-}
-
-static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *slot, intptr_t tramp_addr) {
-    if (!slot->target || !slot->hook) return -1;
+static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *slot, intptr_t tramp_addr,
+                        char *why, size_t why_max) {
+    if (!slot->target || !slot->hook) { snprintf(why, why_max, "target not resolved"); return -1; }
     uint8_t orig[32] = {0};
-    if (kernel_proc_copyout(pid, (intptr_t)slot->target, orig, sizeof orig)) return -1;
-    size_t n = decode_prologue(orig, sizeof orig);
-    if (!n) return -1;
+    if (kernel_proc_copyout(pid, (intptr_t)slot->target, orig, sizeof orig)) {
+        snprintf(why, why_max, "cannot read the target");
+        return -1;
+    }
     uint8_t tramp[TRAMP_SIZE];
+    size_t tramp_len = 0, n;
     memset(tramp, 0x90, sizeof tramp);
-    memcpy(tramp, orig, n);
-    make_abs_jmp(tramp + n, slot->target + n);
-    if (kernel_proc_copyin(pid, tramp, tramp_addr, n + 12)) return -1;
+    n = x86_trampoline(orig, sizeof orig, slot->target, tramp, sizeof tramp, &tramp_len, why, why_max);
+    if (!n) {
+        size_t at = strlen(why);
+        snprintf(why + at, why_max - at, " [%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x]",
+                 orig[0], orig[1], orig[2], orig[3], orig[4], orig[5], orig[6], orig[7], orig[8], orig[9], orig[10],
+                 orig[11], orig[12], orig[13]);
+        return -1;
+    }
+    if (kernel_proc_copyin(pid, tramp, tramp_addr, tramp_len)) { snprintf(why, why_max, "cannot write the trampoline"); return -1; }
     uint64_t tramp_val = (uint64_t)tramp_addr;
     slot->trampoline = tramp_val;
     slot->orig_len = (uint32_t)n;
@@ -236,10 +174,10 @@ static int install_hook(pid_t pid, intptr_t remote_slot, struct ov_hook_slot *sl
     intptr_t page = (intptr_t)slot->target & ~(intptr_t)(PAGE - 1);
     size_t span = (((intptr_t)slot->target + 12) > (page + PAGE)) ? 2 * PAGE : PAGE;
     int prot = kernel_get_vmem_protection(pid, page, span);
-    if (prot <= 0 || kernel_mprotect(pid, page, span, prot | PROT_WRITE)) return -1;
+    if (prot <= 0 || kernel_mprotect(pid, page, span, prot | PROT_WRITE)) { snprintf(why, why_max, "cannot make the target writable"); return -1; }
     uint8_t jmp[12];
-    make_abs_jmp(jmp, slot->hook);
-    if (kernel_proc_copyin(pid, jmp, (intptr_t)slot->target, sizeof jmp)) return -1;
+    x86_abs_jmp(jmp, slot->hook);
+    if (kernel_proc_copyin(pid, jmp, (intptr_t)slot->target, sizeof jmp)) { snprintf(why, why_max, "cannot patch the target"); return -1; }
     uint32_t one = 1;
     slot->installed = 1;
     kernel_proc_copyin(pid, &one, remote_slot + (intptr_t)offsetof(struct ov_hook_slot, installed), sizeof one);
@@ -376,10 +314,13 @@ static void *overlay_worker(void *unused) {
         if (snap.update_hook.requested && !tried_upd) {
             tried_upd = 1;
             h_upd = snap.update_hook;
-            if (!install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook), &h_upd, tramp_base))
+            char why[200] = "";
+            if (!install_hook(shell, remote + (intptr_t)offsetof(struct overlay_args, update_hook), &h_upd, tramp_base,
+                              why, sizeof why))
                 log_line("overlay: SceShellUI HUD active (pid %d, detach=%s)", (int)shell, snap.ui.detach_name);
             else
-                log_line("overlay: failed to hook PUI.Application.Update");
+                log_line("overlay: failed to hook PUI.Application.Update at %llx: %s",
+                         (unsigned long long)h_upd.target, why);
         }
         if (snap.done) break;
         usleep(100000);

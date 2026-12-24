@@ -490,11 +490,11 @@ const char *media_name(void) { return "capture"; }
 
 struct media *media_open(char *error, size_t max) {
     uint32_t firmware = kernel_get_fw_version();
-    if ((firmware >> 16) != FIRMWARE) {
-        snprintf(error, max, "capture is made for firmware 12.40 only; this is %x.%02x", firmware >> 24,
+    /* The layouts were measured on 12.40. Nothing here writes to the service, so another
+     * firmware is tried: rings are recognised by their contents, not by the version. */
+    if ((firmware >> 16) != FIRMWARE)
+        log_line("capture: firmware %x.%02x, layouts were measured on 12.40; trying anyway", firmware >> 24,
                  (firmware >> 16) & 0xff);
-        return NULL;
-    }
     struct media *m = calloc(1, sizeof *m);
     if (m) m->buffer = malloc(BUFFER_BYTES);
     if (!m || !m->buffer) {
