@@ -6,7 +6,8 @@
 #   make host     Linux build of the same daemon (needs system OpenSSL)
 #   make host-hevc  Linux daemon that replays an HEVC file (PS5STREAM_HEVC_FILE)
 #   make test     host end-to-end tests (needs python3, ffmpeg, openssl)
-#   make overlay        ProsperoCast in-game HUD overlay for SceShellUI (tools/shell_overlay)
+#   make overlay        in-game HUD for SceShellUI (tools/shell_overlay). DO NOT RUN: its hook patches
+#                       code that other programs share, and they crash (SceCdlgApp at game start)
 #   make overlay-probe  one-shot test of drawing from SceShellUI (tools/overlay_probe)
 #   make check    strings audit of the payload
 #   make deploy   PS5_HOST=<console address>
@@ -32,7 +33,7 @@ DLLDUMP := ps5-dll-dump.elf
 OVERLAY := ps5-overlay.elf
 
 .PHONY: overlay overlay-probe all dump shm-dump shm-watch host host-hevc test check deploy clean
-all: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
+all: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
 dump: $(DUMP)
 $(DUMP): tools/capture_dump.c
 	$(SDK_CC) $(CFLAGS) -o $@ tools/capture_dump.c -lkernel
@@ -101,8 +102,8 @@ KERNEL_LOCKED := kernel_get_fw_version kernel_copyin kernel_copyout kernel_get_p
                  kernel_dynlib_dlsym kernel_dynlib_mapbase_addr
 KERNEL_WRAP := $(foreach f,$(KERNEL_LOCKED),-Wl,--wrap=$(f))
 
-$(ELF): $(SOURCES) src/source_capture.c src/game.c src/shell_overlay.c src/shell_overlay.h $(SO)/hud_gfx.c $(SO)/hud_gfx.h $(SO)/hud_font.h $(SO_HEADERS) $(OP)/pt.c $(OP)/pt.h src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h build/overlay_blob.h
-	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/game.c src/shell_overlay.c $(SO)/hud_gfx.c $(OP)/pt.c src/kernel_lock.c \
+$(ELF): $(SOURCES) src/source_capture.c src/game.c src/kernel_lock.c src/shm_ring.h $(HEADERS) $(PAGES) build/ca.h
+	$(SDK_CC) $(CFLAGS) -Ibuild -I$(SDK_LIBS)/include $(KERNEL_WRAP) -o $@ $(SOURCES) src/source_capture.c src/game.c src/kernel_lock.c \
 		$(SDK_LIBS)/lib/libssl.a $(SDK_LIBS)/lib/libcrypto.a -lkernel -lSceUserService -lpthread -ldl
 
 $(HOST): $(SOURCES) src/media_file.c src/game_none.c $(HEADERS) $(PAGES)
@@ -115,9 +116,8 @@ $(HOSTHEVC): $(SOURCES) src/game_none.c src/media_none.c src/source_file.c src/h
 
 test: $(HOST) $(HOSTHEVC)
 	python3 -m unittest discover -s tests -v
-check: $(ELF) $(OVERLAY) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
+check: $(ELF) $(DUMP) $(SHMDUMP) $(SHMWATCH) $(DLLDUMP)
 	python3 tools/check_strings.py $(ELF)
-	python3 tools/check_strings.py $(OVERLAY)
 	python3 tools/check_strings.py $(DUMP)
 	python3 tools/check_strings.py $(SHMDUMP)
 	python3 tools/check_strings.py $(SHMWATCH)

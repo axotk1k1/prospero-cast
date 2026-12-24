@@ -26,7 +26,6 @@
 #include <time.h>
 #include <unistd.h>
 #ifdef __PROSPERO__
-#include "shell_overlay.h"
 #include <sys/sysctl.h>
 #include <sys/user.h>
 #endif
@@ -521,12 +520,7 @@ int http_serve(const char *dir, int port) {
     snprintf(ru, sizeof ru, APP_TITLE " " APP_VERSION ": панель на порту %d", port);
     snprintf(en, sizeof en, APP_TITLE " " APP_VERSION ": web panel on port %d", port);
     notify(ru, en);
-    if (feature_off("pad")) log_line("the controller thread is switched off (off-pad)");
-    else pad_start(port, data_dir); /* only now: an older copy has let go of the port, and of the pad */
-#ifdef __PROSPERO__
-    if (feature_off("overlay")) log_line("the SceShellUI menu is switched off (off-overlay)");
-    else shell_overlay_start(port);
-#endif
+    pad_start(port, data_dir); /* only now: an older copy has let go of the port, and of the pad */
     int failures = 0;
     while (!atomic_load(&quitting)) {
         if (server < 0 || failures >= 10) { /* e.g. the network stack was reset in rest mode */
@@ -561,9 +555,6 @@ int http_serve(const char *dir, int port) {
         nanosleep(&pause, NULL);
     }
     pad_stop();
-#ifdef __PROSPERO__
-    shell_overlay_stop();
-#endif
     stream_stop();
     notify(APP_TITLE " выгружен", APP_TITLE " unloaded");
     return 0;
