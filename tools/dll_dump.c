@@ -16,7 +16,7 @@
 #define LIMIT (48u * 1024 * 1024)
 
 static const char *const FOLDERS[] = {"/system_ex/common_ex/lib", "/system/common/lib", NULL};
-static const char *const WORDS[] = {"ShellUI", "Share", "Broadcast", "PUI", "Capture", "Record", "Live", "Stream", NULL};
+static const char *const WORDS[] = {"ShellUI", "Share", "Broadcast", "PUI", "Capture", "Record", "Live", "Stream", "Sce.Vsh.Sys", NULL};
 static FILE *report;
 
 static void say(const char *format, const char *a, long b) {
@@ -28,7 +28,7 @@ static void say(const char *format, const char *a, long b) {
 
 static int wanted(const char *name) {
     size_t n = strlen(name);
-    if (n < 5 || strcmp(name + n - 4, ".dll")) return 0;
+    if (n < 10 || strcmp(name + n - 9, ".dll.sprx")) return 0;
     for (int i = 0; WORDS[i]; i++)
         if (strstr(name, WORDS[i])) return 1;
     return 0;
@@ -62,12 +62,17 @@ int main(void) {
         DIR *d = opendir(FOLDERS[f]);
         if (!d) { say("cannot open folder %s (%ld)", FOLDERS[f], 0); continue; }
         struct dirent *e;
-        while ((e = readdir(d)))
+        long entries = 0;
+        while ((e = readdir(d))) {
+            entries++;
+            if (strstr(e->d_name, ".dll")) say("seen %s%ld", e->d_name, 0);
             if (wanted(e->d_name)) {
                 char from[600];
                 snprintf(from, sizeof from, "%s/%s", FOLDERS[f], e->d_name);
                 copy(from, e->d_name);
             }
+        }
+        say("folder %s has %ld entries", FOLDERS[f], entries);
         closedir(d);
     }
     say("done%s%ld", "", 0);
