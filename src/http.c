@@ -521,9 +521,11 @@ int http_serve(const char *dir, int port) {
     snprintf(ru, sizeof ru, APP_TITLE " " APP_VERSION ": панель на порту %d", port);
     snprintf(en, sizeof en, APP_TITLE " " APP_VERSION ": web panel on port %d", port);
     notify(ru, en);
-    pad_start(port, data_dir); /* only now: an older copy has let go of the port, and of the pad */
+    if (feature_off("pad")) log_line("the controller thread is switched off (off-pad)");
+    else pad_start(port, data_dir); /* only now: an older copy has let go of the port, and of the pad */
 #ifdef __PROSPERO__
-    shell_overlay_start(port);
+    if (feature_off("overlay")) log_line("the SceShellUI menu is switched off (off-overlay)");
+    else shell_overlay_start(port);
 #endif
     int failures = 0;
     while (!atomic_load(&quitting)) {

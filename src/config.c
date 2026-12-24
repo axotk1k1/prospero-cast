@@ -222,7 +222,17 @@ static int save(const struct config *c) {
     return save_private(path, text, (size_t)n);
 }
 
+static char data_dir[500];
+
+int feature_off(const char *name) {
+    char file[600];
+    if (!*data_dir) return 0;
+    snprintf(file, sizeof file, "%s/off-%s", data_dir, name);
+    return access(file, F_OK) == 0;
+}
+
 void config_init(const char *dir) {
+    snprintf(data_dir, sizeof data_dir, "%s", dir);
     snprintf(path, sizeof path, "%s/config.json", dir);
     FILE *f = fopen(path, "r");
     if (!f) return;

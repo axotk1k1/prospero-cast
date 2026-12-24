@@ -99,6 +99,7 @@ static int title_name(const char *id, char *out, size_t max) {
 }
 
 int game_current(char *name, size_t max) {
+    if (feature_off("game")) { name[0] = 0; return 0; }
     pthread_mutex_lock(&lock);
     time_t now = time(NULL);
     if (now - cached_at >= CACHE_SECONDS || !cached_at) {

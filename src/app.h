@@ -53,6 +53,9 @@ const struct hotkey *hotkey_find(const char *id);
 extern const struct preset PRESETS[4];
 const struct preset *preset_find(const char *id);
 void config_init(const char *dir);
+/* True when the file <data dir>/off-<name> exists: a part of the program is switched off for
+ * finding out which one disturbs something ("overlay", "pad", "game"). */
+int feature_off(const char *name);
 struct config config_get(void);
 /* Applies the members present in a JSON body and saves. Returns NULL or an error text. */
 const char *config_apply(const char *json);
