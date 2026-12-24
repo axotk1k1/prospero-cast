@@ -23,7 +23,8 @@ typedef struct app_info {
 } app_info_t;
 int sceKernelGetAppInfo(pid_t pid, app_info_t *info);
 
-#define CACHE_SECONDS 3
+#define CACHE_SECONDS 10
+#define SETTLE_SECONDS 8 /* a process that started more recently is left alone while the system sets it up */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char cached[160];
 static time_t cached_at;
@@ -50,7 +51,8 @@ static int running_title_id(char *out) {
             at += (size_t)p->ki_structsize;
             app_info_t info;
             memset(&info, 0, sizeof info);
-            if (p->ki_stat == 5 /* SZOMB */ || sceKernelGetAppInfo(p->ki_pid, &info)) continue;
+            if (p->ki_stat == 5 /* SZOMB */ || time(NULL) - p->ki_start.tv_sec < SETTLE_SECONDS) continue;
+            if (sceKernelGetAppInfo(p->ki_pid, &info)) continue;
             info.title_id[sizeof info.title_id - 1] = 0;
             if (game_id(info.title_id)) { memcpy(out, info.title_id, 10); found = 1; }
         }
@@ -97,6 +99,12 @@ int game_current(char *name, size_t max) {
 }
 
 void firmware_text(char *out, size_t max) {
-    uint32_t v = kernel_get_fw_version();
-    snprintf(out, max, "%x.%02x", (v >> 24) & 0xff, (v >> 16) & 0xff);
+    static char text[16]; /* asked of the kernel once: the panel polls this every second */
+    pthread_mutex_lock(&lock);
+    if (!*text) {
+        uint32_t v = kernel_get_fw_version();
+        snprintf(text, sizeof text, "%x.%02x", (v >> 24) & 0xff, (v >> 16) & 0xff);
+    }
+    snprintf(out, max, "%s", text);
+    pthread_mutex_unlock(&lock);
 }
