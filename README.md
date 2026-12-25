@@ -27,8 +27,8 @@ ProsperoCast — небольшая программа для **взломанн
 
 ## Что нужно
 
-- Взломанная PS5 с системной программой версии **12.40**. На других версиях программа попробует работать, но это не
-  проверялось.
+- Взломанная PS5. Программа рассчитана на **любую версию прошивки**; проверена пока только на 12.40, поэтому
+  на других версиях захват картинки может не сработать.
 - Возможность запускать на ней сторонние программы (файлы `.elf`).
 - Канал YouTube, на котором [включены прямые трансляции](https://support.google.com/youtube/answer/2474026).
   После первого включения YouTube может заставить подождать сутки.
@@ -106,7 +106,7 @@ YouTube пускает программы только с личным файл�
 
 **Stream PS5 gameplay to YouTube Live without signing in to PlayStation Network.**
 
-ProsperoCast is a small program for a **jailbroken PS5** on system software **12.40** (other versions are untested). It sends the game's
+ProsperoCast is a small program for a **jailbroken PS5**, meant for **any firmware** (tested on 12.40 only, so capture may fail elsewhere). It sends the game's
 picture and sound (1080p60) straight to your YouTube channel; you control it from a phone or with the
 controller. No PC or capture card is needed.
 

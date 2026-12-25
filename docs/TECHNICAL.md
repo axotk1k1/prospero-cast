@@ -4,7 +4,8 @@
 
 - **Capture.** The VP9 video and Opus sound that the PS5 makes for a manual WebM clip are read from
   `SceAvCapture`'s shared memory and uploaded over YouTube's DASH ingestion, without re-encoding. Service
-  memory is only read. The offsets are those of firmware 12.40.
+  memory is only read. No firmware is refused; the offsets were measured on 12.40 and the capture may
+  not find its rings on another one.
 - **Web panel** on port 8083, self-contained (no external scripts, fonts or images). `/overlay` is a
   full-screen control page.
 - **In-game menu.** A small position-independent blob is injected into **SceShellUI** and hooks
