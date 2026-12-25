@@ -17,6 +17,7 @@ ProsperoCast — небольшая программа для **взломанн
 
 - Вести эфир в качестве 1080p, 60 кадров в секунду, со звуком игры.
 - Сама создавать трансляцию на вашем канале с названием и описанием, которые вы задали.
+- Подставлять в название эфира запущенную игру («Название игры Streaming Gameplay»).
 - Открывать меню поверх игры: начать и остановить эфир, пауза, кто видит трансляцию, ссылка, состояние.
 - Работать с телефона или компьютера через страницу в браузере (на русском и английском).
 
@@ -26,7 +27,8 @@ ProsperoCast — небольшая программа для **взломанн
 
 ## Что нужно
 
-- Взломанная PS5 с системной программой версии **12.40**. На других версиях не заработает.
+- Взломанная PS5 с системной программой версии **12.40**. На других версиях программа попробует работать, но это не
+  проверялось.
 - Возможность запускать на ней сторонние программы (файлы `.elf`).
 - Канал YouTube, на котором [включены прямые трансляции](https://support.google.com/youtube/answer/2474026).
   После первого включения YouTube может заставить подождать сутки.
@@ -85,8 +87,7 @@ YouTube пускает программы только с личным файл�
 Зажмите **L1 + R1 и нажмите на сенсорную панель**, подержите 2 секунды. Стрелки ◀ ▶ — выбор, ✕ — действие,
 ○ — назад или закрыть. Чтобы начать эфир, остановить его или выйти, ✕ нужно нажать два раза.
 
-Меню в этой версии переделано и **на приставке ещё до конца не проверено**. Если оно выглядит криво или
-не появляется, управляйте эфиром с телефона.
+Если меню выглядит криво или не появляется, управляйте эфиром с телефона.
 
 **Если у вас версия 0.1.0, обновитесь и перезагрузите приставку:** в ней из-за меню некоторые игры при запуске
 показывали «ошибку программного обеспечения».
@@ -105,7 +106,7 @@ YouTube пускает программы только с личным файл�
 
 **Stream PS5 gameplay to YouTube Live without signing in to PlayStation Network.**
 
-ProsperoCast is a small program for a **jailbroken PS5** on system software **12.40**. It sends the game's
+ProsperoCast is a small program for a **jailbroken PS5** on system software **12.40** (other versions are untested). It sends the game's
 picture and sound (1080p60) straight to your YouTube channel; you control it from a phone or with the
 controller. No PC or capture card is needed.
 
@@ -119,8 +120,7 @@ controller. No PC or capture card is needed.
    the link lasts 7 days.
 5. Press **Go Live**, then on the PS5 **Create → Start new recording**.
 
-In-game menu: hold **L1 + R1 + Touchpad** for 2 seconds. It was redone in this version and is not fully
-checked on a console yet.
+In-game menu: hold **L1 + R1 + Touchpad** for 2 seconds. 
 
 Try a **Private** broadcast first: microphone, party chat and notifications depend on your capture
 settings. The control page has no password: use a trusted home network only. Unofficial software, use at

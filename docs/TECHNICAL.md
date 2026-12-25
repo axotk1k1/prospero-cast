@@ -32,7 +32,9 @@ HTTP: anyone on the network can control the stream and the linked account.
 |---|---|
 | Capture, automatic broadcast, DASH to YouTube from a PS5 12.40 | works (short live tests) |
 | Account linking on the console | works |
-| In-game menu of 0.1.0 | host tests; starts on a PS5 12.40, **not confirmed on screen** |
+| In-game menu (0.2.0, ticks from `MainTask.OnUpdate`) | PS5 12.40: ticks every frame, opens from the panel, GTA V starts without errors |
+| Game name in the title, firmware in the panel | works on a PS5 12.40 |
+| Firmware other than 12.40 | **not checked** |
 | Long sessions, the 60 minute limit, pause and a new recording | simulation only |
 | Effect on game performance | not measured |
 | RTMP / RTMPS test signal | Linux, against a local ffmpeg server |
