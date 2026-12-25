@@ -34,9 +34,8 @@ nav .short{display:none}
 #online.off{color:var(--bad)}#clock{font-size:17px}
 main{width:100%;max-width:1240px;margin:0 auto;padding:12px 28px 18px;min-width:0}
 .dash,.row1,.row2,.row3{display:grid;gap:18px;min-width:0}
-.row1{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
-.row2{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);padding:2px 0}
-.row3{grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.7fr)}
+.row1,.row2,.row3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.hero,.ingestion{grid-column:span 2}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;min-width:0;box-shadow:0 14px 36px rgba(2,5,24,.45)}
 h1{font-size:clamp(24px,3.1vw,40px);line-height:1.1;margin:0 0 12px;font-weight:800;letter-spacing:-.01em}
 h2{display:flex;align-items:center;gap:12px;font-size:16px;margin:0 0 14px;font-weight:600}
@@ -55,7 +54,10 @@ input,select,textarea{font-size:16px;min-width:0}
 input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{width:100%}
 textarea{resize:vertical;min-height:62px;display:block}
 input[type=range]{width:100%;padding:0}
-input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--blue);flex:none}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:44px;height:24px;margin:0;padding:0;flex:none;border-radius:99px;border:1px solid var(--line);background:rgba(120,135,210,.28);cursor:pointer;transition:background .2s}
+input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:99px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45);transition:transform .2s}
+input[type=checkbox]:checked{background:var(--grad);border-color:transparent}
+input[type=checkbox]:checked::after{transform:translateX(20px)}
 button{cursor:pointer;background:rgba(50,58,112,.5);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:42px;touch-action:manipulation}
 button:hover:not(:disabled){border-color:rgba(0,210,255,.55)}
 button:disabled{opacity:.45;cursor:default}
@@ -63,10 +65,10 @@ button:disabled{opacity:.45;cursor:default}
 button.primary{background:var(--grad);border-color:transparent;font-weight:700;color:#fff}
 .pill{border-radius:99px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.row>button{flex:1}.row>input{flex:1;width:0!important}.row>.fit{flex:0}
-.plain{min-width:0;padding:4px 0}
-.divided{border-left:1px solid var(--line);padding-left:26px}
+.ingestion,.telemetry{display:flex;flex-direction:column}.ingestion .modes{flex:1}
+.telemetry .line:last-child{margin-bottom:0}
 .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-.mode{position:relative;flex-direction:column;gap:10px;min-height:150px;padding:22px 12px 16px;border-radius:18px;background:var(--card)}
+.mode{position:relative;flex-direction:column;gap:10px;min-height:132px;padding:22px 12px 16px;border-radius:14px;background:var(--field)}
 .mode:disabled{opacity:.6}.mode[aria-pressed=true]:disabled{opacity:1}
 .mode[aria-pressed=true],.mode[aria-pressed=true]:hover:not(:disabled){border:2px solid var(--cyan);box-shadow:0 0 26px rgba(0,150,255,.45),inset 0 0 22px rgba(40,100,255,.18)}
 .mode .head{display:flex;align-items:center;gap:14px;text-align:left}.mode b{font-size:19px;line-height:1.2}
@@ -75,7 +77,7 @@ button.primary{background:var(--grad);border-color:transparent;font-weight:700;c
 .mode[aria-pressed=true] .tick{background:var(--ok);border-color:var(--ok);color:#06281a;box-shadow:0 0 12px rgba(62,224,143,.7)}
 .line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:center;gap:12px;margin-bottom:10px}
 .line small{display:block;color:var(--dim);font-size:11px;line-height:1.2}
-.cap{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:13px;background:var(--card);font-variant-numeric:tabular-nums;text-align:center}
+.cap{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field);font-variant-numeric:tabular-nums;text-align:center}
 .dot::before{content:"";width:8px;height:8px;flex:none;border-radius:9px;background:#59618c}
 .dot.on::before{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.wait::before{background:var(--warn);box-shadow:0 0 10px var(--warn)}
 ol{list-style:none;margin:0 0 6px;padding:0}
@@ -88,7 +90,12 @@ li.done::before{content:"✓";color:#5fd8ff;border-color:var(--cyan);box-shadow:
 .gauge div{flex:1;min-width:0}.gauge span{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}
 .track{height:9px;border-radius:9px;background:rgba(120,135,210,.18);overflow:hidden}
 .track i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,#16e0ff,#6a5cff 70%,#a04dff);box-shadow:0 0 10px rgba(60,160,255,.8);transition:width .4s}
-.field{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 10px;align-items:start;margin-bottom:3px}
+.field{display:grid;grid-template-columns:82px minmax(0,1fr);gap:4px 10px;align-items:start;margin-bottom:6px}
+.info{display:flex;flex-direction:column}.info form{display:flex;flex-direction:column;flex:1}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;margin:0 0 10px 92px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--field);cursor:pointer;font-size:13px;color:#c8cef5}
+.switch-row>span{min-width:0;overflow-wrap:anywhere}.switch-row small{display:block;color:var(--dim);font-size:11px}.switch-row small:empty{display:none}
+#info input,#info textarea{font-size:14px}
+#info .primary{width:100%;margin-top:auto}
 .field>label,.field>span{color:#c8cef5;padding-top:9px;font-size:13px}
 .field .count{grid-column:2;text-align:right;color:var(--dim);font-size:11px;padding:0}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
@@ -96,14 +103,14 @@ li.done::before{content:"✓";color:#5fd8ff;border-color:var(--cyan);box-shadow:
 .seg span{display:flex;align-items:center;justify-content:center;min-height:38px;padding:0 10px;border:1px solid transparent;border-radius:99px;cursor:pointer;color:var(--dim);background:rgba(48,56,108,.45)}
 .seg input:checked+span{color:#fff;font-weight:600;border-color:rgba(130,140,255,.65);background:rgba(88,82,190,.5);box-shadow:0 0 14px rgba(100,90,255,.35)}
 .seg input:focus-visible+span{outline:2px solid var(--cyan)}
-.foot-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:6px}
 label.check{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:13px;min-height:38px;cursor:pointer}
-.controls{display:flex;flex-direction:column;justify-content:center;gap:16px;min-width:0}
-.big{width:100%;min-height:116px;border-radius:20px;font-size:25px;font-weight:700;gap:16px;border:1px solid rgba(170,150,255,.5)}
-.big svg.i{width:48px;height:48px;stroke-width:1.6}
+.controls{display:flex;flex-direction:column;justify-content:flex-end;gap:12px;min-width:0}
+.status{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.big{width:100%;min-height:96px;border-radius:14px;font-size:23px;font-weight:700;gap:14px;border:1px solid rgba(170,150,255,.5)}
+.big svg.i{width:40px;height:40px;stroke-width:1.6}
 #start{background:var(--grad);box-shadow:0 0 34px rgba(80,70,255,.6),inset 0 1px 0 rgba(255,255,255,.25)}
 #stop{background:linear-gradient(100deg,#d4256a,#8b1fd0);box-shadow:0 0 34px rgba(220,40,130,.5)}
-#quit{width:100%;min-height:62px;border-radius:18px;background:var(--card);font-size:15px}
+#quit{width:100%;min-height:48px;border-radius:14px;background:var(--field);font-size:15px}
 .status{text-align:center;overflow-wrap:anywhere}.status:empty{display:none}
 #state{font-weight:700;font-size:15px}
 .live{color:var(--ok)}.error{color:var(--bad)}.connecting,.waiting,.paused{color:var(--warn)}
@@ -131,7 +138,8 @@ dialog::backdrop{background:rgba(3,5,18,.78);backdrop-filter:blur(5px)}
 #userCode{font:800 clamp(30px,10vw,44px)/1.2 ui-monospace,monospace;letter-spacing:.07em;user-select:all;margin:10px 0 14px}
 #qr{width:min(250px,100%);margin:0 auto;background:#fff;padding:8px;border-radius:14px}#qr svg{display:block;width:100%;height:auto}
 @media(max-width:1150px) and (min-width:901px){
-.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.controls{grid-column:1/-1;flex-direction:row}.controls>*{flex:1}.big,#quit{min-height:72px}.divided{padding-left:16px}
+.row3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.controls{grid-column:1/-1;flex-direction:row;align-items:center}.controls>*{flex:1}.big,#quit{min-height:64px}
+.row1,.row2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.hero,.ingestion{grid-column:auto}
 .modes{gap:10px}.yt{width:40px;height:28px}.mode b{font-size:16px}
 .hero>svg{width:50%;right:-20px;opacity:.85}.hero .words{width:62%}.hero p{font-size:14px}
 }
@@ -152,16 +160,16 @@ main{padding:12px 12px calc(88px + env(safe-area-inset-bottom))}
 .hero>svg{width:50%;right:-22px;opacity:.9}
 .account{order:2}.ingestion{order:3}.controls{order:4}.telemetry{order:5}.guide{order:6}.info{order:7}
 .ytbox{width:52px;height:52px;border-radius:16px}.ytbox .yt{width:36px;height:26px}.who{padding-bottom:12px;margin-bottom:12px;gap:12px}
-.plain{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}.divided{border-left:1px solid var(--line);padding-left:14px}
 .card{padding:14px}h2{margin-bottom:10px}
 .modes{gap:10px}.mode{min-height:112px;padding:30px 6px 10px;gap:6px}.mode .head{gap:8px}.mode b{font-size:14px}.mode .yt{width:30px;height:22px}.mode small{font-size:11px}.tick{top:7px;right:7px;width:20px;height:20px;font-size:12px}
 .controls{gap:10px}.big{min-height:76px;font-size:22px}.big svg.i{width:36px;height:36px}#quit{min-height:50px}
 .field{grid-template-columns:minmax(0,1fr)}.field>label,.field>span{padding-top:0}.field .count{grid-column:1}
-.seg span,label.check{min-height:48px}button{min-height:48px}.foot-row>button{width:100%}
+.seg span,label.check,.switch-row{min-height:48px}button{min-height:48px}.switch-row{margin-left:0}#info input,#info textarea{font-size:16px}.status{flex:none}
 .cards,.settings{grid-template-columns:minmax(0,1fr);gap:12px}.col{gap:12px}
 ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:none}
 }
-@media(max-width:360px){#online{font-size:0;gap:0}.brand{padding-right:78px}.brand .waves{display:none}.name{font-size:16px}.line{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
+@media(max-width:430px){#online{font-size:0;gap:0}.brand{padding-right:78px}}
+@media(max-width:360px){.brand .waves{display:none}.name{font-size:16px}.line{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.500M5.5 10v10h4.500v-6h4v6h4.500V10" /></symbol>
@@ -189,7 +197,7 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
   </nav>
   <div class="foot">
     <button id="lang" class="lang" type="button" aria-label="RU / EN"><span data-lang="ru">RU</span><span>/</span><span data-lang="en">EN</span></button>
-    <div class="ps5"><svg viewBox="0 0 104 28" fill="none" stroke="#fff" stroke-width="3.200" stroke-linejoin="round" role="img" aria-label="PS5"><path d="M4 26V15h18a6.500 6.500 0 0 0 0-13H4M67 2H45a6 6 0 0 0 0 12h10a6 6 0 0 1 0 12H33M101 2H77v11h17a6.500 6.500 0 0 1 0 13H75"/></svg>FW 12.40</div>
+    <div class="ps5"><svg viewBox="0 0 104 28" fill="none" stroke="#fff" stroke-width="3.200" stroke-linejoin="round" role="img" aria-label="PS5"><path d="M4 26V15h18a6.500 6.500 0 0 0 0-13H4M67 2H45a6 6 0 0 0 0 12h10a6 6 0 0 1 0 12H33M101 2H77v11h17a6.500 6.500 0 0 1 0 13H75"/></svg><span id="fwMark"></span></div>
   </div>
 </aside>
 <main>
@@ -237,14 +245,14 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
   </div>
 
   <div class="row2">
-    <section class="plain ingestion">
+    <section class="card ingestion">
       <h2><svg class="i" aria-hidden="true"><use href="#i-cast"/></svg>Ingestion Mode</h2>
       <div class="modes">
         <button type="button" class="mode" data-output="dash"><span class="tick">✓</span><span class="head"><svg class="yt" viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="9" fill="#f40a1e"/><path d="M19 9.5 33 17 19 24.5z" fill="#fff"/></svg><b>YouTube<br>DASH</b></span><small>VP9 1080p60 + Opus</small></button>
         <button type="button" class="mode" data-output="rtmp"><span class="tick">✓</span><span class="head"><svg class="yt" viewBox="0 0 48 34" aria-hidden="true"><rect width="48" height="34" rx="9" fill="#f40a1e"/><path d="M19 9.5 33 17 19 24.5z" fill="#fff"/></svg><b>YouTube<br>RTMPS</b></span><small><span data-t="modeRtmp"></span><em data-t="modeTest"></em></small></button>
       </div>
     </section>
-    <section class="plain divided telemetry">
+    <section class="card telemetry">
       <h2><svg class="i" aria-hidden="true"><use href="#i-cam"/></svg>Capture Telemetry</h2>
       <div class="line"><div>Video Ring<small id="videoState"></small></div><div id="videoCap" class="cap dot">VP9 1080p60</div></div>
       <div class="line"><div>Audio Ring<small id="audioState"></small></div><div id="audioCap" class="cap dot">Opus 48 kHz</div></div>
@@ -267,8 +275,8 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
     <section class="card info">
       <h2><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg>Stream Info</h2>
       <form id="info">
-        <div class="field"><label for="title">Title</label><input id="title" maxlength="100" autocomplete="off"><span id="titleCount" class="count"></span>
-          <label class="check"><input id="titleAuto" type="checkbox"><span data-t="titleAuto"></span></label><p id="gameNow" class="muted"></p></div>
+        <div class="field"><label for="title">Title</label><input id="title" maxlength="100" autocomplete="off"><span id="titleCount" class="count"></span></div>
+        <label class="switch-row"><span><span data-t="titleAuto"></span><small id="gameNow"></small></span><input id="titleAuto" type="checkbox" role="switch"></label>
         <div class="field"><label for="description">Description</label><textarea id="description" maxlength="900" rows="2"></textarea><span id="descriptionCount" class="count"></span></div>
         <div class="field"><span>Visibility</span>
           <div class="seg" role="radiogroup" aria-label="Visibility">
@@ -277,14 +285,12 @@ ol.links a{display:inline-block;padding:10px 0}#toast{left:12px;right:12px;botto
             <label><input type="radio" name="privacy" value="private"><span>Private</span></label>
           </div>
         </div>
-        <div class="foot-row">
-          <label class="check" data-title="kidsHint"><input id="kids" type="checkbox"><span data-t="kids"></span></label>
-          <button class="pill" type="submit" data-t="save"></button>
-        </div>
+        <label class="switch-row" data-title="kidsHint"><span data-t="kids"></span><input id="kids" type="checkbox" role="switch"></label>
+        <button class="pill primary" type="submit" data-t="save"></button>
         <p id="infoNote" class="muted" data-t="infoNote" hidden></p>
       </form>
     </section>
-    <div class="controls">
+    <div class="card controls">
       <div class="status" role="status"><div id="state">…</div><div id="why" class="error"></div><div id="ytBroadcast" hidden><a id="ytStudio" target="_blank" rel="noopener noreferrer" data-t="studio"></a></div></div>
       <div id="testWarn" class="error" data-t="testNote" hidden></div>
       <button id="start" class="big" type="button"><svg class="i" aria-hidden="true"><use href="#i-cast"/></svg>Go Live</button>
@@ -425,7 +431,7 @@ step1:"1. Аккаунт YouTube привязан",step1Url:"1. Задан Inges
 step2:"2. Create → Начать новую запись",step3:"3. Идёт отправка DASH",
 guideNote:"Формат клипов — WebM, 1080p. Запись длится до 60 минут.",
 videoBuffer:"Видеобуфер: непрочитано",audioBuffer:"Аудиобуфер: непрочитано",queue:"Очередь отправки",
-kids:"Контент для детей",titleAuto:"Название по игре («Игра Streaming Gameplay»)",gameNow:"Сейчас запущено: ",gameNone:"Игра не запущена, будет написанное название",kidsHint:"Ваше заявление для YouTube",infoNote:"Задан ручной Ingestion URL: эти поля не используются.",
+kids:"Контент для детей",titleAuto:"Название по игре",gameNow:"Сейчас запущено: ",gameNone:"Игра не запущена, будет написанное название",kidsHint:"Ваше заявление для YouTube",infoNote:"Задан ручной Ingestion URL: эти поля не используются.",
 save:"Сохранить",saved:"Сохранено",bitrate:"Битрейт, Mbps",dropped:"Дроп кадров",gaps:"Разрывы захвата",uploaded:"Отправлено, МБ",uptime:"В эфире",reconnects:"Переподключения",system:"Система",menuToggle:"Открыть / закрыть меню в игре",menuSent:"Команда меню отправлена на консоль",probe:"Список модулей захвата",
 idle:"Ожидание",connecting:"Подключение…",waiting:"Ждём запись на консоли: Create → Начать новую запись",live:"В эфире (тестовый сигнал)",onAir:"Идёт отправка",error:"Ошибка",offline:"Нет связи с PS5",
 ringOn:"идёт",ringWait:"ждём запись",ringOff:"не читается",ringTest:"тестовый сигнал",
@@ -449,7 +455,7 @@ step1:"1. YouTube Account Linked",step1Url:"1. Ingestion URL set",
 step2:"2. Press Create → Start Recording",step3:"3. Live DASH Uplink",
 guideNote:"Clip format WebM, 1080p. A recording lasts up to 60 minutes.",
 videoBuffer:"Video buffer: unread",audioBuffer:"Audio buffer: unread",queue:"Upload queue",
-kids:"Made for kids",titleAuto:"Title from the game (“Game Streaming Gameplay”)",gameNow:"Running now: ",gameNone:"No game running, the written title is used",kidsHint:"Your declaration to YouTube",infoNote:"A manual ingestion URL is set: these fields are not used.",
+kids:"Made for kids",titleAuto:"Title from the game",gameNow:"Running now: ",gameNone:"No game running, the written title is used",kidsHint:"Your declaration to YouTube",infoNote:"A manual ingestion URL is set: these fields are not used.",
 save:"Save",saved:"Saved",bitrate:"Bitrate, Mbps",dropped:"Dropped frames",gaps:"Capture gaps",uploaded:"Uploaded, MB",uptime:"On air",reconnects:"Reconnects",system:"System",menuToggle:"Open / close the in-game menu",menuSent:"Menu command sent to the console",probe:"List capture modules",
 idle:"Idle",connecting:"Connecting…",waiting:"Waiting for a recording: Create → Start new recording",live:"Live (test signal)",onAir:"Uploading",error:"Error",offline:"No connection to the PS5",
 ringOn:"arriving",ringWait:"waiting for a recording",ringOff:"not being read",ringTest:"test signal",
@@ -487,6 +493,7 @@ function paint(){
   const s=status,dash=output==="dash",on=running(),onAir=s.state==="live"&&s.source!=="test";
   document.documentElement.lang=lang;
   all("[data-t]").forEach(e=>set(e,t(e.dataset.t).replace("{fw}",status.firmware||"")));
+  set($("fwMark"),status.firmware?"FW "+status.firmware:"");
   const auto=$("titleAuto").checked;
   $("title").disabled=auto&&!!status.game;
   if(auto&&status.game)$("title").value=status.auto_title;
